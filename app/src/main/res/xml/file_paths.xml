@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="exports" path="exports/" />
+    <files-path name="student_certificates" path="student_certificates/" />
+    <files-path name="student_marksheets" path="student_marksheets/" />
+    <files-path name="study_materials" path="study_materials/" />
+    <files-path name="assignment_files" path="assignment_files/" />
+</paths>

@@ -1,0 +1,1006 @@
+package com.example.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.CampusDatabase
+import com.example.data.local.CampusSeedData
+import com.example.data.local.SessionPreferences
+import com.example.data.model.AcademicMarkWithCourse
+import com.example.data.model.ActiveSessionWithCourse
+import com.example.data.model.AssignmentEntity
+import com.example.data.model.AssignmentSubmissionEntity
+import com.example.data.model.AttendanceRecordWithCourse
+import com.example.data.model.AttendanceSessionEntity
+import com.example.data.model.CertificateEntity
+import com.example.data.model.CourseEntity
+import com.example.data.model.HodBroadcastEntity
+import com.example.data.model.LeaveRequestWithNames
+import com.example.data.model.MentorSummary
+import com.example.data.model.NotificationEntity
+import com.example.data.model.ParentProfileEntity
+import com.example.data.model.SemesterMarkSheetEntity
+import com.example.data.model.StudentExtendedProfileEntity
+import com.example.data.model.StudentProfileCompletion
+import com.example.data.model.StudentRemarkEntity
+import com.example.data.model.StudentWithMentorDetails
+import com.example.data.model.StudyMaterialEntity
+import com.example.data.model.SubjectAttendanceSummary
+import com.example.data.model.UploadedCertificateEntity
+import com.example.data.model.UploadedCertificateWithStudent
+import com.example.data.model.UserAccountEntity
+import com.example.data.model.UserRoles
+import com.example.data.model.computeStudentProfileCompletion
+import com.example.data.repository.AttendanceCheckInOutcome
+import com.example.data.repository.CampusRepository
+import com.example.domain.AttendanceSecurityEngine
+import com.example.domain.LiveLocationProvider
+import com.example.domain.LiveLocationResult
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface AuthStep {
+    data object Loading : AuthStep
+    data object Login : AuthStep
+    data class OtpVerification(
+        val pendingUser: UserAccountEntity,
+        val generatedOtp: String
+    ) : AuthStep
+    data class Onboarding(val user: UserAccountEntity) : AuthStep
+    data class StudentDetailsSetup(val user: UserAccountEntity) : AuthStep
+    data class Authenticated(val user: UserAccountEntity) : AuthStep
+}
+
+sealed interface GpsGeofenceState {
+    data object Idle : GpsGeofenceState
+    data object Locating : GpsGeofenceState
+    data class InsideGeofence(
+        val latitude: Double,
+        val longitude: Double,
+        val accuracyMeters: Float,
+        val distanceMeters: Double,
+        val radiusMeters: Double,
+        val checkedAtMs: Long
+    ) : GpsGeofenceState
+    data class OutsideGeofence(
+        val latitude: Double,
+        val longitude: Double,
+        val accuracyMeters: Float,
+        val distanceMeters: Double,
+        val radiusMeters: Double
+    ) : GpsGeofenceState
+    data class Error(val message: String) : GpsGeofenceState
+}
+
+sealed interface QrVerificationState {
+    data object Locked : QrVerificationState
+    data object ReadyToScan : QrVerificationState
+    data object Scanning : QrVerificationState
+    data object Validating : QrVerificationState
+    data class Verified(val outcome: AttendanceCheckInOutcome.Verified) : QrVerificationState
+    data class Rejected(val stage: String, val reason: String) : QrVerificationState
+}
+
+data class TwoFactorUiState(
+    val selectedSessionId: String? = null,
+    val gpsState: GpsGeofenceState = GpsGeofenceState.Idle,
+    val qrState: QrVerificationState = QrVerificationState.Locked
+)
+
+sealed interface MentorGpsAnchorState {
+    data object Idle : MentorGpsAnchorState
+    data object Capturing : MentorGpsAnchorState
+    data class Captured(val lat: Double, val lng: Double, val accuracyMeters: Float) : MentorGpsAnchorState
+    data class Error(val message: String) : MentorGpsAnchorState
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CampusViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = CampusDatabase.getInstance(application)
+    val repository = CampusRepository(database.campusDao())
+    private val sessionPrefs = SessionPreferences(application)
+    private val locationProvider = LiveLocationProvider(application)
+
+    private val _authStep = MutableStateFlow<AuthStep>(AuthStep.Loading)
+    val authStep: StateFlow<AuthStep> = _authStep.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _activeUserId = MutableStateFlow<String?>(null)
+
+    private val _bannerMessage = MutableStateFlow<String?>(null)
+    val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
+
+    // Two-Factor Attendance State (Student)
+    private val _twoFactorState = MutableStateFlow(TwoFactorUiState())
+    val twoFactorState: StateFlow<TwoFactorUiState> = _twoFactorState.asStateFlow()
+
+    // Mentor Live GPS Anchor State
+    private val _mentorGpsAnchor = MutableStateFlow<MentorGpsAnchorState>(MentorGpsAnchorState.Idle)
+    val mentorGpsAnchor: StateFlow<MentorGpsAnchorState> = _mentorGpsAnchor.asStateFlow()
+
+    // Directory of all seeded accounts (for unified login quick-reference drawer)
+    val allAccounts: StateFlow<List<UserAccountEntity>> = repository.observeAllUsers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val currentUser: StateFlow<UserAccountEntity?> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeUserById(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // Parent profile (links logged-in Parent to their child studentId)
+    val parentProfile: StateFlow<ParentProfileEntity?> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeParentProfile(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // Resolves to active student's ID when logged in as STUDENT, or linked child's ID when logged in as PARENT
+    private val effectiveStudentId: StateFlow<String?> = combine(currentUser, parentProfile) { user, parent ->
+        when (user?.role) {
+            UserRoles.STUDENT -> user.id
+            UserRoles.PARENT -> parent?.studentId
+            else -> null
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // Student (or Parent's linked child) reactive flows
+    val studentDetails: StateFlow<StudentWithMentorDetails?> = effectiveStudentId
+        .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeStudentDetails(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val studentMarks: StateFlow<List<AcademicMarkWithCourse>> = effectiveStudentId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentMarks(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentAttendanceRecords: StateFlow<List<AttendanceRecordWithCourse>> = effectiveStudentId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentAttendance(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentLeaves: StateFlow<List<LeaveRequestWithNames>> = effectiveStudentId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentLeaves(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentRemarks: StateFlow<List<StudentRemarkEntity>> = effectiveStudentId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentRemarks(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentCertificates: StateFlow<List<CertificateEntity>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentCertificates(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentUploadedCertificates: StateFlow<List<UploadedCertificateEntity>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentUploadedCertificates(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentExtendedProfile: StateFlow<StudentExtendedProfileEntity?> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeStudentExtendedProfile(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val studentSemesterMarkSheets: StateFlow<List<SemesterMarkSheetEntity>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentSemesterMarkSheets(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentProfileCompletion: StateFlow<StudentProfileCompletion> = combine(
+        currentUser,
+        studentExtendedProfile,
+        studentSemesterMarkSheets
+    ) { user, extended, sheets ->
+        computeStudentProfileCompletion(
+            fullName = user?.fullName.orEmpty(),
+            email = user?.email.orEmpty(),
+            studentPhone = user?.phone.orEmpty(),
+            extended = extended,
+            markSheets = sheets
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        computeStudentProfileCompletion("", "", "", null, emptyList())
+    )
+
+    val userNotifications: StateFlow<List<NotificationEntity>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeNotifications(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Mentor reactive flows
+    val mentorStudents: StateFlow<List<StudentWithMentorDetails>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentsByMentor(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mentorCourses: StateFlow<List<CourseEntity>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeMentorCourses(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mentorLeaves: StateFlow<List<LeaveRequestWithNames>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeMentorLeaves(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val mentorUploadedCertificates: StateFlow<List<UploadedCertificateWithStudent>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeMentorUploadedCertificates(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Department / HOD / Global reactive flows
+    val departmentCourses: StateFlow<List<CourseEntity>> = repository
+        .observeDepartmentCourses(CampusSeedData.DEFAULT_DEPARTMENT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val departmentStudents: StateFlow<List<StudentWithMentorDetails>> = repository
+        .observeDepartmentStudents(CampusSeedData.DEFAULT_DEPARTMENT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val departmentMentors: StateFlow<List<MentorSummary>> = repository
+        .observeDepartmentMentors(CampusSeedData.DEFAULT_DEPARTMENT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val departmentLeaves: StateFlow<List<LeaveRequestWithNames>> = repository
+        .observeDepartmentLeaves(CampusSeedData.DEFAULT_DEPARTMENT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val departmentStudyMaterials: StateFlow<List<StudyMaterialEntity>> = repository
+        .observeDepartmentStudyMaterials(CampusSeedData.DEFAULT_DEPARTMENT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val departmentAssignments: StateFlow<List<AssignmentEntity>> = repository
+        .observeDepartmentAssignments(CampusSeedData.DEFAULT_DEPARTMENT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allAssignmentSubmissions: StateFlow<List<AssignmentSubmissionEntity>> = repository
+        .observeAllAssignmentSubmissions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentAssignmentSubmissions: StateFlow<List<AssignmentSubmissionEntity>> = _activeUserId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentAssignmentSubmissions(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val departmentBroadcasts: StateFlow<List<HodBroadcastEntity>> = repository
+        .observeDepartmentBroadcasts(CampusSeedData.DEFAULT_DEPARTMENT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allMarks: StateFlow<List<AcademicMarkWithCourse>> = repository
+        .observeAllMarks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allSessions: StateFlow<List<AttendanceSessionEntity>> = repository
+        .observeAllSessions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeSessions: StateFlow<List<ActiveSessionWithCourse>> = repository
+        .observeActiveSessions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allAttendanceRecords: StateFlow<List<AttendanceRecordWithCourse>> = repository
+        .observeAllAttendanceRecords()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Derived: per-student attendance percentage across all sessions
+    val attendancePercentByStudent: StateFlow<Map<String, Double>> = combine(
+        departmentStudents,
+        allSessions,
+        allAttendanceRecords
+    ) { students, sessions, records ->
+        val totalHeld = sessions.count { !it.isActive }.coerceAtLeast(1)
+        val recordsByStudent = records.groupBy { it.studentId }
+        students.associate { stu ->
+            val present = recordsByStudent[stu.studentId]?.size ?: 0
+            val denom = maxOf(totalHeld, present)
+            stu.studentId to (present.toDouble() / denom.toDouble() * 100.0).coerceAtMost(100.0)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    // Derived: subject-wise attendance for currently signed-in student
+    val studentSubjectAttendance: StateFlow<List<SubjectAttendanceSummary>> = combine(
+        departmentCourses,
+        allSessions,
+        studentAttendanceRecords
+    ) { courses, sessions, records ->
+        courses.map { course ->
+            val courseSessions = sessions.filter { it.courseId == course.courseId }
+            val attended = records.count { it.courseId == course.courseId }
+            val total = maxOf(courseSessions.count { !it.isActive }, attended, 1)
+            SubjectAttendanceSummary(
+                courseId = course.courseId,
+                courseCode = course.code,
+                courseTitle = course.title,
+                attendedClasses = attended,
+                totalSessions = total,
+                percentage = (attended.toDouble() / total.toDouble() * 100.0).coerceAtMost(100.0)
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private var hasSeenOnboarding = false
+
+    init {
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            sessionPrefs.sessionFlow.collect { session ->
+                hasSeenOnboarding = session.hasSeenOnboarding
+                val savedId = session.userId
+                if (savedId != null) {
+                    _activeUserId.value = savedId
+                    val user = database.campusDao().getUserById(savedId)
+                    if (user != null) {
+                        _authStep.value = AuthStep.Authenticated(user)
+                    } else {
+                        _authStep.value = AuthStep.Login
+                    }
+                } else {
+                    if (_authStep.value is AuthStep.Loading || _authStep.value is AuthStep.Authenticated) {
+                        _authStep.value = AuthStep.Login
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearBanner() {
+        _bannerMessage.value = null
+    }
+
+    fun showBanner(msg: String) {
+        _bannerMessage.value = msg
+    }
+
+    // Unified Login: routes Student -> Student Portal, Mentor -> Mentor Portal, HOD -> HOD Portal
+    fun submitLogin(identifier: String, password: String, requireOtp: Boolean) {
+        viewModelScope.launch {
+            _authError.value = null
+            if (identifier.isBlank() || password.isBlank()) {
+                _authError.value = "Enter both your institutional ID/email and password."
+                return@launch
+            }
+            val user = repository.authenticate(identifier, password)
+            if (user == null) {
+                _authError.value = "Invalid credentials. Check ID/email or view Campus Accounts below."
+                return@launch
+            }
+            if (requireOtp) {
+                val otp = (100000..999999).random().toString()
+                _authStep.value = AuthStep.OtpVerification(pendingUser = user, generatedOtp = otp)
+            } else {
+                completeSignIn(user)
+            }
+        }
+    }
+
+    fun verifyOtp(enteredOtp: String) {
+        val current = _authStep.value as? AuthStep.OtpVerification ?: return
+        if (enteredOtp.trim() == current.generatedOtp) {
+            _authError.value = null
+            viewModelScope.launch {
+                completeSignIn(current.pendingUser)
+            }
+        } else {
+            _authError.value = "Incorrect 6-digit verification code. Please check and retry."
+        }
+    }
+
+    fun cancelOtp() {
+        _authError.value = null
+        _authStep.value = AuthStep.Login
+    }
+
+    private suspend fun completeSignIn(user: UserAccountEntity) {
+        _activeUserId.value = user.id
+        resetTwoFactorState()
+        if (user.role == UserRoles.STUDENT && !repository.isStudentProfileComplete(user.id)) {
+            _authStep.value = AuthStep.StudentDetailsSetup(user)
+            return
+        }
+        if (!hasSeenOnboarding) {
+            _authStep.value = AuthStep.Onboarding(user)
+        } else {
+            sessionPrefs.saveSignedInUser(user.id)
+            _authStep.value = AuthStep.Authenticated(user)
+        }
+    }
+
+    fun completeOnboarding() {
+        val current = _authStep.value as? AuthStep.Onboarding ?: return
+        viewModelScope.launch {
+            sessionPrefs.markOnboardingSeen()
+            sessionPrefs.saveSignedInUser(current.user.id)
+            _authStep.value = AuthStep.Authenticated(current.user)
+        }
+    }
+
+    fun skipStudentDetailsSetup() {
+        val current = _authStep.value as? AuthStep.StudentDetailsSetup ?: return
+        viewModelScope.launch {
+            sessionPrefs.markOnboardingSeen()
+            sessionPrefs.saveSignedInUser(current.user.id)
+            val freshUser = database.campusDao().getUserById(current.user.id) ?: current.user
+            _authStep.value = AuthStep.Authenticated(freshUser)
+        }
+    }
+
+    fun saveStudentExtendedDetails(
+        fullName: String,
+        email: String,
+        studentPhone: String,
+        dateOfBirth: String,
+        branch: String,
+        academicYear: String,
+        bloodGroup: String,
+        fatherName: String,
+        motherName: String,
+        localAddress: String,
+        permanentAddress: String,
+        fatherPhone: String,
+        motherPhone: String,
+        guardianPhone: String,
+        educationTenth: String,
+        educationTwelfth: String,
+        educationOther: String,
+        finishLoginFlow: Boolean = false
+    ) {
+        val studentId = _activeUserId.value
+            ?: (_authStep.value as? AuthStep.StudentDetailsSetup)?.user?.id
+            ?: return
+        viewModelScope.launch {
+            repository.saveStudentExtendedDetails(
+                studentId = studentId,
+                fullName = fullName,
+                email = email,
+                studentPhone = studentPhone,
+                dateOfBirth = dateOfBirth,
+                branch = branch,
+                academicYear = academicYear,
+                bloodGroup = bloodGroup,
+                fatherName = fatherName,
+                motherName = motherName,
+                localAddress = localAddress,
+                permanentAddress = permanentAddress,
+                fatherPhone = fatherPhone,
+                motherPhone = motherPhone,
+                guardianPhone = guardianPhone,
+                educationTenth = educationTenth,
+                educationTwelfth = educationTwelfth,
+                educationOther = educationOther
+            )
+            if (finishLoginFlow) {
+                sessionPrefs.markOnboardingSeen()
+                sessionPrefs.saveSignedInUser(studentId)
+                val freshUser = database.campusDao().getUserById(studentId)
+                if (freshUser != null) {
+                    _authStep.value = AuthStep.Authenticated(freshUser)
+                }
+                showBanner("Student details saved to your profile.")
+            } else {
+                showBanner("Profile details updated.")
+            }
+        }
+    }
+
+    fun addSemesterMarkSheet(
+        semesterNumber: Int,
+        sgpaOrPercentage: String,
+        academicYearLabel: String,
+        localFilePath: String,
+        fileName: String,
+        mimeType: String
+    ) {
+        val studentId = _activeUserId.value
+            ?: (_authStep.value as? AuthStep.StudentDetailsSetup)?.user?.id
+            ?: return
+        viewModelScope.launch {
+            repository.addSemesterMarkSheet(
+                studentId = studentId,
+                semesterNumber = semesterNumber,
+                sgpaOrPercentage = sgpaOrPercentage,
+                academicYearLabel = academicYearLabel,
+                localFilePath = localFilePath,
+                fileName = fileName,
+                mimeType = mimeType
+            )
+            showBanner("Semester $semesterNumber mark sheet saved.")
+        }
+    }
+
+    fun deleteSemesterMarkSheet(sheetId: Long) {
+        viewModelScope.launch {
+            repository.deleteSemesterMarkSheet(sheetId)
+            showBanner("Mark sheet removed.")
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            sessionPrefs.clearSession()
+            _activeUserId.value = null
+            resetTwoFactorState()
+            _mentorGpsAnchor.value = MentorGpsAnchorState.Idle
+            _authError.value = null
+            _authStep.value = AuthStep.Login
+        }
+    }
+
+    // Two-Factor Attendance Actions (Strict Live GPS -> Live CameraX QR -> Backend Session Validation)
+    fun selectAttendanceSession(sessionId: String) {
+        _twoFactorState.value = TwoFactorUiState(
+            selectedSessionId = sessionId,
+            gpsState = GpsGeofenceState.Idle,
+            qrState = QrVerificationState.Locked
+        )
+    }
+
+    fun resetTwoFactorState() {
+        _twoFactorState.value = TwoFactorUiState()
+    }
+
+    fun verifyLiveCampusGeofence(session: ActiveSessionWithCourse) {
+        viewModelScope.launch {
+            _twoFactorState.update {
+                it.copy(
+                    selectedSessionId = session.sessionId,
+                    gpsState = GpsGeofenceState.Locating,
+                    qrState = QrVerificationState.Locked
+                )
+            }
+            when (val fix = locationProvider.fetchCurrentLocation()) {
+                is LiveLocationResult.Failure -> {
+                    _twoFactorState.update {
+                        it.copy(
+                            gpsState = GpsGeofenceState.Error(fix.reason),
+                            qrState = QrVerificationState.Locked
+                        )
+                    }
+                }
+                is LiveLocationResult.Success -> {
+                    val distance = AttendanceSecurityEngine.distanceMeters(
+                        lat1 = fix.latitude,
+                        lng1 = fix.longitude,
+                        lat2 = session.latitude,
+                        lng2 = session.longitude
+                    )
+                    if (distance <= session.radiusMeters) {
+                        _twoFactorState.update {
+                            it.copy(
+                                gpsState = GpsGeofenceState.InsideGeofence(
+                                    latitude = fix.latitude,
+                                    longitude = fix.longitude,
+                                    accuracyMeters = fix.accuracyMeters,
+                                    distanceMeters = distance,
+                                    radiusMeters = session.radiusMeters,
+                                    checkedAtMs = fix.timestampMs
+                                ),
+                                qrState = QrVerificationState.ReadyToScan
+                            )
+                        }
+                    } else {
+                        _twoFactorState.update {
+                            it.copy(
+                                gpsState = GpsGeofenceState.OutsideGeofence(
+                                    latitude = fix.latitude,
+                                    longitude = fix.longitude,
+                                    accuracyMeters = fix.accuracyMeters,
+                                    distanceMeters = distance,
+                                    radiusMeters = session.radiusMeters
+                                ),
+                                qrState = QrVerificationState.Locked
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun startQrCameraScan() {
+        val current = _twoFactorState.value
+        if (current.gpsState !is GpsGeofenceState.InsideGeofence) return
+        _twoFactorState.update { it.copy(qrState = QrVerificationState.Scanning) }
+    }
+
+    fun onLiveQrScanned(rawPayload: String) {
+        val studentId = _activeUserId.value ?: return
+        val current = _twoFactorState.value
+        val gps = current.gpsState as? GpsGeofenceState.InsideGeofence ?: return
+        if (current.qrState is QrVerificationState.Validating || current.qrState is QrVerificationState.Verified) {
+            return
+        }
+
+        viewModelScope.launch {
+            _twoFactorState.update { it.copy(qrState = QrVerificationState.Validating) }
+            val outcome = repository.validateAndRecordTwoFactorAttendance(
+                studentId = studentId,
+                rawQrContent = rawPayload,
+                studentLat = gps.latitude,
+                studentLng = gps.longitude
+            )
+            when (outcome) {
+                is AttendanceCheckInOutcome.Verified -> {
+                    _twoFactorState.update { it.copy(qrState = QrVerificationState.Verified(outcome)) }
+                    showBanner("2FA attendance verified for ${outcome.courseCode} (${outcome.classroom}).")
+                }
+                is AttendanceCheckInOutcome.Rejected -> {
+                    _twoFactorState.update {
+                        it.copy(qrState = QrVerificationState.Rejected(outcome.stage, outcome.reason))
+                    }
+                }
+            }
+        }
+    }
+
+    // Mentor Live Attendance Session Actions
+    fun captureMentorLiveGpsAnchor() {
+        viewModelScope.launch {
+            _mentorGpsAnchor.value = MentorGpsAnchorState.Capturing
+            when (val fix = locationProvider.fetchCurrentLocation()) {
+                is LiveLocationResult.Success -> {
+                    _mentorGpsAnchor.value = MentorGpsAnchorState.Captured(
+                        lat = fix.latitude,
+                        lng = fix.longitude,
+                        accuracyMeters = fix.accuracyMeters
+                    )
+                }
+                is LiveLocationResult.Failure -> {
+                    _mentorGpsAnchor.value = MentorGpsAnchorState.Error(fix.reason)
+                }
+            }
+        }
+    }
+
+    fun launchMentorDynamicQrSession(
+        course: CourseEntity,
+        campusName: String,
+        radiusMeters: Double
+    ) {
+        val mentorId = _activeUserId.value ?: return
+        val anchor = _mentorGpsAnchor.value as? MentorGpsAnchorState.Captured ?: return
+        viewModelScope.launch {
+            repository.startLiveAttendanceSession(
+                courseId = course.courseId,
+                mentorId = mentorId,
+                classroom = course.classroom,
+                campusName = campusName.trim().ifEmpty { "Main Campus" },
+                latitude = anchor.lat,
+                longitude = anchor.lng,
+                radiusMeters = radiusMeters
+            )
+            showBanner("Live 2FA session started for ${course.code} (${course.classroom}).")
+        }
+    }
+
+    fun closeMentorSession(sessionId: String) {
+        viewModelScope.launch {
+            val alertsSent = repository.closeAttendanceSession(sessionId)
+            showBanner(
+                if (alertsSent > 0) {
+                    "Session closed. Sent $alertsSent absence alert(s) to parents of absent students."
+                } else {
+                    "Attendance session closed."
+                }
+            )
+        }
+    }
+
+    // Student Leave & Notifications
+    fun submitStudentLeave(
+        leaveType: String,
+        startDate: String,
+        endDate: String,
+        reason: String
+    ) {
+        val studentId = _activeUserId.value ?: return
+        viewModelScope.launch {
+            repository.submitLeaveRequest(studentId, leaveType, startDate, endDate, reason)
+                .onSuccess { showBanner("Leave application submitted to your mentor.") }
+                .onFailure { showBanner(it.message ?: "Unable to submit leave.") }
+        }
+    }
+
+    fun markNotificationsRead() {
+        val userId = _activeUserId.value ?: return
+        viewModelScope.launch {
+            repository.markAllNotificationsRead(userId)
+        }
+    }
+
+    // Mentor Actions
+    fun decideLeaveAsMentor(leaveId: Long, approve: Boolean, remark: String) {
+        viewModelScope.launch {
+            repository.mentorDecideLeave(leaveId, approve, remark)
+            showBanner(if (approve) "Leave approved and forwarded to HOD." else "Leave request declined.")
+        }
+    }
+
+    fun saveMentorNote(studentId: String, note: String) {
+        viewModelScope.launch {
+            repository.updateMentorNote(studentId, note, currentUser.value)
+            showBanner("Remark saved — synced to Student, Parent & HOD.")
+        }
+    }
+
+    fun addStudentRemark(studentId: String, category: String, remarkText: String) {
+        val author = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.addStudentRemark(studentId, author, category, remarkText)
+            showBanner("$category remark added and parent notified.")
+        }
+    }
+
+    fun sendParentAbsenceAlert(studentId: String, subjectLabel: String, note: String) {
+        val reporter = currentUser.value ?: return
+        viewModelScope.launch {
+            val count = repository.sendParentAbsenceAlert(
+                studentId = studentId,
+                subjectLabel = subjectLabel,
+                note = note,
+                reporterName = reporter.fullName
+            )
+            showBanner(
+                if (count > 0) "Absence notification sent to parent ($count linked guardian)."
+                else "Absence logged (no parent account linked to this student)."
+            )
+        }
+    }
+
+    // HOD Actions
+    fun decideLeaveAsHod(leaveId: Long, approve: Boolean, remark: String) {
+        viewModelScope.launch {
+            repository.hodDecideLeave(leaveId, approve, remark)
+            showBanner(if (approve) "Final HOD approval granted." else "Leave request rejected by HOD.")
+        }
+    }
+
+    fun hodUpdateStudentAndMentor(
+        student: StudentWithMentorDetails,
+        fullName: String,
+        phone: String,
+        semester: Int,
+        section: String,
+        cgpa: Double,
+        newMentor: MentorSummary,
+        academicStanding: String,
+        mentorNote: String
+    ) {
+        viewModelScope.launch {
+            repository.hodUpdateStudentAndMentor(
+                studentId = student.studentId,
+                fullName = fullName,
+                phone = phone,
+                semester = semester,
+                section = section,
+                cgpa = cgpa,
+                newMentorId = newMentor.mentorId,
+                oldMentorId = student.mentorId,
+                newMentorName = newMentor.fullName,
+                academicStanding = academicStanding,
+                mentorNote = mentorNote
+            )
+            val mentorChanged = newMentor.mentorId != student.mentorId
+            showBanner(
+                if (mentorChanged) {
+                    "Updated ${fullName.trim()} and reassigned mentor to ${newMentor.fullName}. Synced live across Student & Analytics."
+                } else {
+                    "Saved academic profile updates for ${fullName.trim()}."
+                }
+            )
+        }
+    }
+
+    // Student & Mentor Participation/Achievement Certificate Actions
+    fun uploadStudentCertificate(
+        title: String,
+        certificateType: String,
+        issuer: String,
+        eventDate: String,
+        localFilePath: String,
+        fileName: String,
+        mimeType: String
+    ) {
+        val studentId = _activeUserId.value ?: return
+        viewModelScope.launch {
+            repository.submitUploadedCertificate(
+                studentId = studentId,
+                title = title,
+                certificateType = certificateType,
+                issuer = issuer,
+                eventDate = eventDate,
+                localFilePath = localFilePath,
+                fileName = fileName,
+                mimeType = mimeType
+            ).onSuccess {
+                showBanner("$certificateType certificate stored and sent to your mentor for verification.")
+            }.onFailure {
+                showBanner(it.message ?: "Unable to store certificate.")
+            }
+        }
+    }
+
+    fun reviewUploadedCertificateAsMentor(uploadId: Long, approve: Boolean, remark: String) {
+        viewModelScope.launch {
+            repository.mentorReviewUploadedCertificate(uploadId, approve, remark)
+            showBanner(
+                if (approve) "Certificate marked Verified. Student notified."
+                else "Certificate rejected. Student notified to re-upload."
+            )
+        }
+    }
+
+    // Teacher (Mentor / HOD) Study Material & Updates Actions
+    fun publishStudyMaterial(
+        courseCode: String,
+        courseTitle: String,
+        title: String,
+        description: String,
+        category: String,
+        localFilePath: String,
+        fileName: String,
+        mimeType: String
+    ) {
+        val teacher = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.publishStudyMaterial(
+                department = teacher.department,
+                courseCode = courseCode,
+                courseTitle = courseTitle,
+                title = title,
+                description = description,
+                category = category,
+                uploadedByUserId = teacher.id,
+                uploadedByName = teacher.fullName,
+                uploadedByRole = teacher.role,
+                localFilePath = localFilePath,
+                fileName = fileName,
+                mimeType = mimeType
+            )
+            showBanner("Published \"$title\" — visible to all students now.")
+        }
+    }
+
+    fun updateStudyMaterial(
+        materialId: Long,
+        courseCode: String,
+        courseTitle: String,
+        title: String,
+        description: String,
+        category: String,
+        localFilePath: String,
+        fileName: String,
+        mimeType: String
+    ) {
+        val teacher = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.updateStudyMaterial(
+                materialId = materialId,
+                department = teacher.department,
+                courseCode = courseCode,
+                courseTitle = courseTitle,
+                title = title,
+                description = description,
+                category = category,
+                updatedByName = teacher.fullName,
+                localFilePath = localFilePath,
+                fileName = fileName,
+                mimeType = mimeType
+            )
+            showBanner("Updated \"$title\" — all students notified.")
+        }
+    }
+
+    fun deleteStudyMaterial(materialId: Long) {
+        viewModelScope.launch {
+            repository.deleteStudyMaterial(materialId)
+            showBanner("Study material removed.")
+        }
+    }
+
+    // Subject Assignments (Create, Student Submit, Mentor Track & Grade)
+    fun createAssignment(
+        course: CourseEntity,
+        title: String,
+        instructions: String,
+        dueDate: String,
+        maxMarks: Int,
+        localFilePath: String,
+        fileName: String,
+        mimeType: String
+    ) {
+        val teacher = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.createAssignment(
+                course = course,
+                title = title,
+                instructions = instructions,
+                dueDate = dueDate,
+                maxMarks = maxMarks,
+                createdByUserId = teacher.id,
+                createdByName = teacher.fullName,
+                localFilePath = localFilePath,
+                fileName = fileName,
+                mimeType = mimeType
+            )
+            showBanner("Created ${course.code} assignment \"$title\" for Sem ${course.semester} students.")
+        }
+    }
+
+    fun deleteAssignment(assignmentId: Long) {
+        viewModelScope.launch {
+            repository.deleteAssignment(assignmentId)
+            showBanner("Assignment deleted.")
+        }
+    }
+
+    fun submitAssignmentAsStudent(
+        assignmentId: Long,
+        submissionNote: String,
+        localFilePath: String,
+        fileName: String,
+        mimeType: String
+    ) {
+        val studentId = _activeUserId.value ?: return
+        viewModelScope.launch {
+            repository.submitStudentAssignment(
+                assignmentId = assignmentId,
+                studentId = studentId,
+                submissionNote = submissionNote,
+                localFilePath = localFilePath,
+                fileName = fileName,
+                mimeType = mimeType
+            )
+            showBanner("Assignment submitted! Status updated for your faculty mentor.")
+        }
+    }
+
+    fun gradeAssignmentSubmission(
+        submissionId: Long,
+        studentId: String,
+        assignmentTitle: String,
+        courseCode: String,
+        awardedMarks: Int?,
+        maxMarks: Int,
+        feedback: String
+    ) {
+        viewModelScope.launch {
+            repository.gradeStudentAssignmentSubmission(
+                submissionId = submissionId,
+                studentId = studentId,
+                assignmentTitle = assignmentTitle,
+                courseCode = courseCode,
+                awardedMarks = awardedMarks,
+                maxMarks = maxMarks,
+                feedback = feedback
+            )
+            showBanner("Submission reviewed and student notified.")
+        }
+    }
+
+    // HOD Messaging & Student Notifications
+    fun sendHodMessageToStudents(
+        targetStudentIds: List<String>,
+        audienceLabel: String,
+        category: String,
+        title: String,
+        message: String,
+        alsoPostToStudyMaterialUpdates: Boolean
+    ) {
+        val hod = currentUser.value ?: return
+        viewModelScope.launch {
+            val count = repository.sendHodMessageToStudents(
+                hod = hod,
+                targetStudentIds = targetStudentIds,
+                audienceLabel = audienceLabel,
+                category = category,
+                title = title,
+                message = message,
+                alsoPostToStudyMaterialUpdates = alsoPostToStudyMaterialUpdates
+            )
+            if (count > 0) {
+                showBanner("Sent \"$title\" to $count student(s).")
+            } else {
+                showBanner("No matching students found for this audience.")
+            }
+        }
+    }
+}
