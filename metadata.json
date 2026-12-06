@@ -1,6 +1,6 @@
 {
-  "name": "Campus Bridge",
-  "description": "College ERP platform with unified Student, Mentor, and HOD role-based access, live two-factor GPS and dynamic QR attendance verification, leave workflows, PDF exports, and department analytics.",
+  "name": "EDU BRIDGE",
+  "description": "College ERP platform with unified Student, Parent, Mentor, and HOD role-based access, class attendance and presenty calendar, study material & assignments, HOD broadcasts, parent alerts, leave workflows, PDF exports, Neon PostgreSQL sync, S3 storage, and department analytics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Campus Bridge"
+rootProject.name = "EDU BRIDGE"
 
 include(":app")

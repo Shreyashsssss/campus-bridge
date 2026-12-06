@@ -1,11 +1,7 @@
 package com.example.ui.mentor
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,30 +18,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.HowToReg
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,24 +47,19 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.example.data.model.AcademicMarkWithCourse
 import com.example.data.model.ActiveSessionWithCourse
 import com.example.data.model.AttendanceRecordWithCourse
@@ -82,16 +71,19 @@ import com.example.data.model.RemarkCategories
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.UploadedCertificateWithStudent
 import com.example.data.model.UserAccountEntity
-import com.example.domain.AttendanceSecurityEngine
 import com.example.ui.certificates.MentorCertificateVerificationView
 import com.example.ui.components.AttendanceRing
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
+import com.example.ui.components.CollegeHeaderBanner
+import com.example.ui.components.CompactSummaryStrip
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FunctionBlockTile
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SummaryStatItem
 import com.example.ui.components.formatTimestamp
 import com.example.ui.components.leaveStatusLabelAndTone
 import com.example.ui.theme.AlertCrimson
@@ -107,8 +99,6 @@ import com.example.ui.theme.PendingAmberBg
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.VerifiedEmerald
 import com.example.ui.theme.VerifiedEmeraldBg
-import com.example.viewmodel.MentorGpsAnchorState
-import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -127,6 +117,7 @@ fun MentorDashboardScreen(
     onOpenAcademics: (optionIndex: Int) -> Unit,
     onOpenLeaves: () -> Unit,
     onOpenCertificateApprovals: () -> Unit,
+    onOpenProfile: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val myActiveSession = activeSessions.firstOrNull { it.mentorId == mentor.id }
@@ -136,12 +127,18 @@ fun MentorDashboardScreen(
     val atRiskStudents = assignedStudents.filter { (attendanceByStudent[it.studentId] ?: 0.0) < 75.0 }
     val pendingCount = pendingLeaves.count { it.status == LeaveStatuses.PENDING_MENTOR }
     val pendingCertCount = uploadedCertificates.count { it.status == CertificateVerificationStatuses.PENDING_VERIFICATION }
+    val totalPendingApprovals = pendingCount + pendingCertCount
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            CollegeHeaderBanner()
+        }
+
+        // Minimalist Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -154,196 +151,232 @@ fun MentorDashboardScreen(
                     Text(mentor.fullName, style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
                     Text(mentor.department, style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 }
-                IconButton(
-                    onClick = onSignOut,
-                    modifier = Modifier.testTag("mentor_sign_out_icon")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign Out", tint = InkMuted)
-                }
-            }
-        }
-
-        // Dynamic QR Attendance Shortcut Card
-        item {
-            CampusCard(
-                containerColor = CobaltPrimary,
-                borderColor = CobaltPrimary,
-                onClick = onOpenAttendance,
-                modifier = Modifier.testTag("mentor_open_qr_console_card")
-            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (myActiveSession != null) "LIVE QR SESSION ACTIVE" else "START 2FA ATTENDANCE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PureWhite.copy(alpha = 0.85f)
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = myActiveSession?.let { "${it.courseCode} · ${it.classroom}" }
-                                ?: "Launch GPS-Anchored Dynamic QR",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = PureWhite
-                        )
-                        Text(
-                            text = "Time-limited 30s QR tokens with live classroom geofence",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PureWhite.copy(alpha = 0.85f)
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
+                    Surface(
+                        onClick = onOpenProfile,
+                        shape = CircleShape,
+                        color = CobaltContainer,
+                        border = BorderStroke(1.dp, CobaltPrimary.copy(alpha = 0.25f)),
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(PureWhite),
-                        contentAlignment = Alignment.Center
+                            .size(48.dp)
+                            .testTag("mentor_open_profile_btn")
                     ) {
-                        Icon(Icons.Filled.QrCode2, contentDescription = null, tint = CobaltPrimary)
-                    }
-                }
-            }
-        }
-
-        // KPI Tiles
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricTile(
-                    title = "Assigned Mentees",
-                    value = assignedStudents.size.toString(),
-                    subtitle = "Synced with HOD",
-                    icon = Icons.Outlined.Groups,
-                    accent = CobaltPrimary,
-                    accentBg = CobaltContainer,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    title = "Pending Leaves",
-                    value = pendingCount.toString(),
-                    subtitle = "Awaiting your review",
-                    icon = Icons.Outlined.EventNote,
-                    accent = PendingAmber,
-                    accentBg = PendingAmberBg,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricTile(
-                    title = "Mentee Attendance",
-                    value = "${avgAttendance.roundToInt()}%",
-                    subtitle = "2FA verified average",
-                    icon = Icons.Outlined.CheckCircle,
-                    accent = VerifiedEmerald,
-                    accentBg = VerifiedEmeraldBg,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    title = "Below 75% Alert",
-                    value = atRiskStudents.size.toString(),
-                    subtitle = "Require follow-up",
-                    icon = Icons.Outlined.WarningAmber,
-                    accent = AlertCrimson,
-                    accentBg = AlertCrimsonBg,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Mentor Academics Block — 3 Options: Upload Notes, Create Assignments, Track Assignments
-        item {
-            CampusCard(
-                contentPadding = 16.dp,
-                borderColor = CobaltPrimary.copy(alpha = 0.35f),
-                modifier = Modifier.testTag("mentor_dashboard_academics_card")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(CobaltContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = CobaltPrimary)
-                        }
-                        Column {
-                            Text("Academics Hub", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-                            Text(
-                                text = "$studyMaterialsCount notes/updates · $assignmentsCount active assignments",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = "Open Mentor Profile",
+                                tint = CobaltPrimary,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
-                    StatusBadge(label = "3 TOOLS", tone = BadgeTone.COBALT)
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { onOpenAcademics(0) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("mentor_dash_upload_notes_btn"),
-                        shape = RoundedCornerShape(12.dp)
+                    IconButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.testTag("mentor_sign_out_icon")
                     ) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("1. Upload Notes & Study Updates")
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { onOpenAcademics(1) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("mentor_dash_create_assign_btn"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Outlined.Assignment, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("2. Create Assign.")
-                        }
-                        OutlinedButton(
-                            onClick = { onOpenAcademics(2) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("mentor_dash_track_assign_btn"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("3. Track Assign.")
-                        }
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign Out", tint = InkMuted)
                     }
                 }
             }
         }
 
-        // At-risk students
+        // Compact KPI Summary Strip
+        item {
+            CompactSummaryStrip(
+                items = listOf(
+                    SummaryStatItem("Mentees", assignedStudents.size.toString(), CobaltPrimary),
+                    SummaryStatItem(
+                        "Avg Attendance",
+                        "${avgAttendance.roundToInt()}%",
+                        if (avgAttendance >= 75.0) VerifiedEmerald else AlertCrimson
+                    ),
+                    SummaryStatItem(
+                        "Below 75%",
+                        atRiskStudents.size.toString(),
+                        if (atRiskStudents.isNotEmpty()) AlertCrimson else VerifiedEmerald
+                    )
+                )
+            )
+        }
+
+        // Compact Active Attendance Session Strip (only when active)
+        if (myActiveSession != null) {
+            item {
+                CampusCard(
+                    containerColor = CobaltPrimary,
+                    borderColor = CobaltPrimary,
+                    contentPadding = 14.dp,
+                    onClick = onOpenAttendance
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PureWhite),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Outlined.FactCheck, contentDescription = null, tint = CobaltPrimary)
+                            }
+                            Column {
+                                Text(
+                                    text = "CLASS SESSION OPEN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PureWhite.copy(alpha = 0.85f)
+                                )
+                                Text(
+                                    text = "${myActiveSession.courseCode} · ${myActiveSession.classroom}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PureWhite
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Roll Call →",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PureWhite
+                        )
+                    }
+                }
+            }
+        }
+
+        // Clean 2-Column Function Blocks
         item {
             SectionHeader(
-                title = "Assigned Mentees Overview",
-                subtitle = "Automatically reflects HOD reassignments",
-                actionLabel = "All Mentees",
+                title = "Faculty Functions",
+                subtitle = "Tap any block to open its workspace"
+            )
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Class Attendance",
+                        subtitle = "Mark student roll call",
+                        icon = Icons.Outlined.FactCheck,
+                        onClick = onOpenAttendance,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = if (myActiveSession != null) "OPEN" else null,
+                        badgeTone = BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_open_attendance_card")
+                    )
+                    FunctionBlockTile(
+                        title = "Upload Notes",
+                        subtitle = "Study material & updates",
+                        icon = Icons.Outlined.UploadFile,
+                        onClick = { onOpenAcademics(0) },
+                        accent = VerifiedEmerald,
+                        accentBg = VerifiedEmeraldBg,
+                        badgeLabel = "$studyMaterialsCount",
+                        badgeTone = BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_dash_upload_notes_btn")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Create Assignment",
+                        subtitle = "Assign subject tasks",
+                        icon = Icons.Outlined.Assignment,
+                        onClick = { onOpenAcademics(1) },
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = "$assignmentsCount",
+                        badgeTone = BadgeTone.COBALT,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_dash_create_assign_btn")
+                    )
+                    FunctionBlockTile(
+                        title = "Track Assignments",
+                        subtitle = "Submitted & pending",
+                        icon = Icons.Outlined.FactCheck,
+                        onClick = { onOpenAcademics(2) },
+                        accent = PendingAmber,
+                        accentBg = PendingAmberBg,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_dash_track_assign_btn")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Assigned Mentees",
+                        subtitle = "Remarks & absence alert",
+                        icon = Icons.Outlined.Groups,
+                        onClick = onOpenStudents,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = "${assignedStudents.size}",
+                        badgeTone = BadgeTone.COBALT,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_dash_mentees_block")
+                    )
+                    FunctionBlockTile(
+                        title = "Approvals",
+                        subtitle = "Leaves & certificates",
+                        icon = Icons.Outlined.EventNote,
+                        onClick = {
+                            if (pendingCertCount > 0 && pendingCount == 0) {
+                                onOpenCertificateApprovals()
+                            } else {
+                                onOpenLeaves()
+                            }
+                        },
+                        accent = if (totalPendingApprovals > 0) PendingAmber else VerifiedEmerald,
+                        accentBg = if (totalPendingApprovals > 0) PendingAmberBg else VerifiedEmeraldBg,
+                        badgeLabel = if (totalPendingApprovals > 0) "$totalPendingApprovals Pending" else "Clear",
+                        badgeTone = if (totalPendingApprovals > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_dash_approvals_block")
+                    )
+                }
+            }
+        }
+
+        if (pendingCertCount > 0) {
+            item {
+                OutlinedButton(
+                    onClick = onOpenCertificateApprovals,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("mentor_dash_verify_certs_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Verify $pendingCertCount Pending Student Certificate(s)")
+                }
+            }
+        }
+
+        // Concise Assigned Mentees Preview
+        item {
+            SectionHeader(
+                title = "Assigned Mentees",
+                subtitle = "Synced live with HOD roster",
+                actionLabel = "All (${assignedStudents.size})",
                 onAction = onOpenStudents
             )
         }
@@ -356,7 +389,7 @@ fun MentorDashboardScreen(
                 )
             }
         } else {
-            items(assignedStudents, key = { it.studentId }) { stu ->
+            items(assignedStudents.take(3), key = { it.studentId }) { stu ->
                 val att = attendanceByStudent[stu.studentId] ?: 0.0
                 CampusCard(contentPadding = 14.dp, onClick = onOpenStudents) {
                     Row(
@@ -369,11 +402,11 @@ fun MentorDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            InitialsAvatar(fullName = stu.fullName, size = 40.dp)
+                            InitialsAvatar(fullName = stu.fullName, size = 38.dp)
                             Column {
                                 Text(stu.fullName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
                                 Text(
-                                    text = "${stu.rollNumber} · Sem ${stu.semester} Sec ${stu.section} · CGPA ${String.format(Locale.US, "%.2f", stu.cgpa)}",
+                                    text = "${stu.rollNumber} · Sem ${stu.semester} · CGPA ${String.format(Locale.US, "%.2f", stu.cgpa)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = InkMuted
                                 )
@@ -384,35 +417,6 @@ fun MentorDashboardScreen(
                             tone = if (att >= 75.0) BadgeTone.EMERALD else BadgeTone.CRIMSON
                         )
                     }
-                }
-            }
-        }
-
-        if (pendingCertCount > 0) {
-            item {
-                Button(
-                    onClick = onOpenCertificateApprovals,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("mentor_dash_verify_certs_btn"),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Verify $pendingCertCount Pending Certificate(s)")
-                }
-            }
-        }
-
-        if (pendingCount > 0) {
-            item {
-                OutlinedButton(
-                    onClick = onOpenLeaves,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Review $pendingCount Pending Leave Request(s)")
                 }
             }
         }
@@ -700,52 +704,33 @@ private fun MentorStudentDetailView(
 }
 
 @Composable
-fun MentorAttendanceBroadcasterScreen(
+fun MentorAttendanceScreen(
     mentor: UserAccountEntity,
     courses: List<CourseEntity>,
+    departmentStudents: List<StudentWithMentorDetails>,
     activeSessions: List<ActiveSessionWithCourse>,
     allAttendanceRecords: List<AttendanceRecordWithCourse>,
-    gpsAnchorState: MentorGpsAnchorState,
-    onCaptureLiveGps: () -> Unit,
-    onLaunchSession: (course: CourseEntity, campusName: String, radiusMeters: Double) -> Unit,
+    onStartSession: (course: CourseEntity, campusName: String) -> Unit,
+    onToggleStudentPresent: (sessionId: String, studentId: String, present: Boolean) -> Unit,
+    onMarkAllPresent: (sessionId: String, studentIds: List<String>) -> Unit,
     onCloseSession: (sessionId: String) -> Unit
 ) {
-    val context = LocalContext.current
     val myActiveSession = activeSessions.firstOrNull { it.mentorId == mentor.id }
     var selectedCourse by remember(courses) { mutableStateOf(courses.firstOrNull()) }
-    var selectedRadius by remember { mutableDoubleStateOf(150.0) }
     var campusName by remember { mutableStateOf("Main Academic Block") }
-    var locationDenied by remember { mutableStateOf(false) }
-
-    val locLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        locationDenied = !granted
-        if (granted) onCaptureLiveGps()
+    val courseSemester = myActiveSession?.let { active ->
+        courses.firstOrNull { it.courseId == active.courseId }?.semester
     }
-
-    fun requestLiveAnchor() {
-        val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (ok) {
-            locationDenied = false
-            onCaptureLiveGps()
-        } else {
-            locLauncher.launch(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            )
-        }
+    val enrolledStudents = remember(departmentStudents, courseSemester) {
+        if (courseSemester == null) departmentStudents
+        else departmentStudents.filter { it.semester == courseSemester }.ifEmpty { departmentStudents }
     }
-
-    // 1-second ticker to rotate Dynamic QR every 30 seconds
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(myActiveSession?.sessionId) {
-        while (myActiveSession != null) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
-        }
+    val sessionRecords = remember(allAttendanceRecords, myActiveSession?.sessionId) {
+        val activeId = myActiveSession?.sessionId ?: return@remember emptyList()
+        allAttendanceRecords.filter { it.sessionId == activeId }
+    }
+    val presentIds = remember(sessionRecords) {
+        sessionRecords.map { it.studentId }.toSet()
     }
 
     LazyColumn(
@@ -755,11 +740,11 @@ fun MentorAttendanceBroadcasterScreen(
     ) {
         item {
             Column {
-                StatusBadge(label = "FACULTY 2FA BROADCASTER", tone = BadgeTone.COBALT)
+                StatusBadge(label = "FACULTY ATTENDANCE", tone = BadgeTone.COBALT)
                 Spacer(Modifier.height(6.dp))
-                Text("Dynamic QR Attendance", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
+                Text("Class Attendance", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
                 Text(
-                    text = "Anchor the classroom geofence to your live GPS and broadcast a rotating 30-second QR code for students to scan.",
+                    text = "Open a class session and mark student attendance directly.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkMuted
                 )
@@ -767,23 +752,7 @@ fun MentorAttendanceBroadcasterScreen(
         }
 
         if (myActiveSession != null) {
-            val sessionRecords = allAttendanceRecords.filter { it.sessionId == myActiveSession.sessionId }
-
             item {
-                val secondsLeft = AttendanceSecurityEngine.secondsRemainingInWindow(nowMs)
-                val bucket = AttendanceSecurityEngine.currentTimeBucket(nowMs)
-                val qrPayload = remember(myActiveSession.sessionId, bucket) {
-                    AttendanceSecurityEngine.buildDynamicQrPayload(
-                        sessionId = myActiveSession.sessionId,
-                        courseId = myActiveSession.courseId,
-                        secretSeed = myActiveSession.secretSeed,
-                        nowMs = nowMs
-                    )
-                }
-                val qrBitmap = remember(qrPayload) {
-                    AttendanceSecurityEngine.generateQrBitmap(qrPayload, 540)
-                }
-
                 CampusCard(borderColor = CobaltPrimary, contentPadding = 18.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -791,54 +760,43 @@ fun MentorAttendanceBroadcasterScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${myActiveSession.courseCode} · ${myActiveSession.courseTitle}", style = MaterialTheme.typography.titleLarge, color = InkPrimary)
-                            Text("${myActiveSession.classroom} · ${myActiveSession.campusName}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                            Text(
+                                "${myActiveSession.courseCode} · ${myActiveSession.courseTitle}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = InkPrimary
+                            )
+                            Text(
+                                "${myActiveSession.classroom} · ${myActiveSession.campusName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMuted
+                            )
                         }
-                        StatusBadge(label = "ROTATES IN ${secondsLeft}s", tone = BadgeTone.EMERALD)
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { secondsLeft / 30f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = CobaltPrimary,
-                        trackColor = HairlineOutline
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(PureWhite)
-                            .padding(12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = "Dynamic time-sensitive attendance QR code",
-                            modifier = Modifier.size(230.dp)
+                        StatusBadge(
+                            label = "${presentIds.size}/${enrolledStudents.size} PRESENT",
+                            tone = BadgeTone.EMERALD
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = String.format(
-                            Locale.US,
-                            "Session: %s\nGeofence: %.5f, %.5f (Radius %dm)",
-                            myActiveSession.sessionId,
-                            myActiveSession.latitude,
-                            myActiveSession.longitude,
-                            myActiveSession.radiusMeters.roundToInt()
-                        ),
-                        style = MonoCodeStyle,
-                        color = InkMuted
-                    )
-
                     Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = {
+                            onMarkAllPresent(
+                                myActiveSession.sessionId,
+                                enrolledStudents.map { it.studentId }
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("mentor_mark_all_present_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Outlined.HowToReg, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Mark All Present")
+                    }
+
+                    Spacer(Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = { onCloseSession(myActiveSession.sessionId) },
                         modifier = Modifier
@@ -849,38 +807,60 @@ fun MentorAttendanceBroadcasterScreen(
                     ) {
                         Icon(Icons.Outlined.Close, contentDescription = null, tint = AlertCrimson)
                         Spacer(Modifier.width(6.dp))
-                        Text("End Live Attendance Session", color = AlertCrimson)
+                        Text("End Session & Notify Parents of Absentees", color = AlertCrimson)
                     }
                 }
             }
 
             item {
                 SectionHeader(
-                    title = "Verified Check-Ins (${sessionRecords.size})",
-                    subtitle = "Students verified via GPS geofence + Dynamic QR"
+                    title = "Student Roll Call (${enrolledStudents.size})",
+                    subtitle = "Toggle each student Present or Absent"
                 )
             }
-            if (sessionRecords.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.Filled.QrCode2,
-                        title = "Waiting for Student Scans",
-                        message = "Students inside the ${myActiveSession.radiusMeters.roundToInt()}m geofence will appear here the moment they scan the QR."
-                    )
-                }
-            } else {
-                items(sessionRecords, key = { it.recordId }) { rec ->
-                    CampusCard(contentPadding = 14.dp) {
+
+            items(enrolledStudents, key = { it.studentId }) { stu ->
+                val isPresent = stu.studentId in presentIds
+                CampusCard(
+                    borderColor = if (isPresent) VerifiedEmerald.copy(alpha = 0.5f) else HairlineOutline,
+                    contentPadding = 14.dp,
+                    modifier = Modifier.testTag("roll_call_student_${stu.studentId}")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
+                            InitialsAvatar(fullName = stu.fullName, size = 40.dp)
                             Column {
-                                Text(rec.studentName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-                                Text("${rec.rollNumber} · ${formatTimestamp(rec.verifiedAt)}", style = MonoCodeStyle, color = InkMuted)
+                                Text(stu.fullName, style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+                                Text(
+                                    "${stu.rollNumber} · Sec ${stu.section}",
+                                    style = MonoCodeStyle,
+                                    color = InkMuted
+                                )
                             }
-                            StatusBadge(label = "${rec.distanceMeters.roundToInt()}m · 2FA", tone = BadgeTone.EMERALD)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StatusBadge(
+                                label = if (isPresent) "PRESENT" else "ABSENT",
+                                tone = if (isPresent) BadgeTone.EMERALD else BadgeTone.CRIMSON
+                            )
+                            Switch(
+                                checked = isPresent,
+                                onCheckedChange = { checked ->
+                                    onToggleStudentPresent(myActiveSession.sessionId, stu.studentId, checked)
+                                },
+                                modifier = Modifier.testTag("roll_call_switch_${stu.studentId}")
+                            )
                         }
                     }
                 }
@@ -888,7 +868,7 @@ fun MentorAttendanceBroadcasterScreen(
         } else {
             item {
                 CampusCard(contentPadding = 18.dp) {
-                    Text("1. Select Course & Geofence Radius", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
+                    Text("Select Course to Open Roll Call", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
                     Spacer(Modifier.height(8.dp))
                     courses.forEach { c ->
                         FilterChip(
@@ -903,104 +883,28 @@ fun MentorAttendanceBroadcasterScreen(
                     OutlinedTextField(
                         value = campusName,
                         onValueChange = { campusName = it },
-                        label = { Text("Campus Block / Building Name") },
+                        label = { Text("Classroom / Academic Block") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Spacer(Modifier.height(10.dp))
-                    Text("Permitted Geofence Radius", style = MaterialTheme.typography.labelLarge, color = InkPrimary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(50.0, 100.0, 150.0, 250.0).forEach { r ->
-                            FilterChip(
-                                selected = selectedRadius == r,
-                                onClick = { selectedRadius = r },
-                                label = { Text("${r.toInt()}m") },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
                     Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(color = HairlineOutline)
-                    Spacer(Modifier.height(14.dp))
-
-                    Text("2. Anchor Classroom Live GPS", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    when (gpsAnchorState) {
-                        MentorGpsAnchorState.Idle -> Text(
-                            "Capture your real device GPS coordinates to define the classroom geofence.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
-                        )
-                        MentorGpsAnchorState.Capturing -> Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("Locking classroom GPS…", style = MaterialTheme.typography.bodySmall)
-                        }
-                        is MentorGpsAnchorState.Captured -> Surface(
-                            color = VerifiedEmeraldBg,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "Classroom Anchor Locked: %.5f, %.5f (±%.0fm)",
-                                    gpsAnchorState.lat,
-                                    gpsAnchorState.lng,
-                                    gpsAnchorState.accuracyMeters
-                                ),
-                                style = MonoCodeStyle,
-                                color = VerifiedEmerald,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                        is MentorGpsAnchorState.Error -> Text(
-                            text = gpsAnchorState.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AlertCrimson
-                        )
-                    }
-
-                    if (locationDenied) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Location permission is required to lock the classroom geofence.", style = MaterialTheme.typography.bodySmall, color = AlertCrimson)
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = { requestLiveAnchor() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("capture_mentor_gps_button"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Filled.GpsFixed, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Lock Current Classroom GPS")
-                    }
-
-                    Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
                             val c = selectedCourse ?: return@Button
-                            onLaunchSession(c, campusName, selectedRadius)
+                            onStartSession(c, campusName)
                         },
-                        enabled = selectedCourse != null && gpsAnchorState is MentorGpsAnchorState.Captured,
+                        enabled = selectedCourse != null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
-                            .testTag("start_dynamic_qr_session_button"),
+                            .testTag("start_attendance_session_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Launch Dynamic QR Session")
+                        Text("Start Attendance Session")
                     }
                 }
             }

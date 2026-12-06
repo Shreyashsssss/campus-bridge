@@ -20,6 +20,23 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Public, non-secret Neon Data API (PostgREST) & Neon Auth base URLs
+    buildConfigField(
+      "String",
+      "NEON_DATA_API_URL",
+      "\"https://ep-old-flower-aeousy6z.apirest.c-2.us-east-2.aws.neon.tech/neondb/rest/v1\""
+    )
+    buildConfigField(
+      "String",
+      "NEON_AUTH_URL",
+      "\"https://ep-old-flower-aeousy6z.neonauth.c-2.us-east-2.aws.neon.tech/neondb/auth\""
+    )
+    buildConfigField(
+      "String",
+      "NEON_JWKS_URL",
+      "\"https://ep-old-flower-aeousy6z.neonauth.c-2.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json\""
+    )
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -87,10 +104,10 @@ dependencies {
   // implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  implementation(libs.androidx.camera.camera2)
-  implementation(libs.androidx.camera.core)
-  implementation(libs.androidx.camera.lifecycle)
-  implementation(libs.androidx.camera.view)
+  // implementation(libs.androidx.camera.camera2)
+  // implementation(libs.androidx.camera.core)
+  // implementation(libs.androidx.camera.lifecycle)
+  // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -119,10 +136,10 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
-  implementation(libs.play.services.location)
+  implementation(libs.okhttp)
+  // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
-  implementation(libs.zxing.core)
+  // implementation(libs.zxing.core)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

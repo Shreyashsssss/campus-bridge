@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Campus Bridge</string>
+    <string name="app_name">EDU BRIDGE</string>
     <string name="app_tagline">Unified Academic &amp; Attendance ERP</string>
-    <string name="login_title">Sign in to Campus Bridge</string>
-    <string name="login_subtitle">One login for Students, Mentors, and HODs</string>
+    <string name="login_title">Sign in to EDU BRIDGE</string>
+    <string name="login_subtitle">One login for Students, Parents, Mentors, and HODs</string>
     <string name="login_id_label">Institutional ID or Email</string>
     <string name="login_password_label">Password</string>
     <string name="login_button">Continue</string>
@@ -11,9 +11,6 @@
     <string name="otp_subtitle">Enter the 6-digit verification code sent to your institutional account</string>
     <string name="otp_verify_button">Verify &amp; Enter Portal</string>
     <string name="onboarding_continue">Open Dashboard</string>
-    <string name="attendance_two_factor_title">Two-Factor Attendance</string>
-    <string name="factor_gps_title">Factor 1 · Campus GPS Geofence</string>
-    <string name="factor_qr_title">Factor 2 · Time-Sensitive QR Scan</string>
-    <string name="factor_server_title">Session &amp; Duplicate Validation</string>
+    <string name="attendance_title">Class Attendance</string>
     <string name="logout_label">Sign Out</string>
 </resources>

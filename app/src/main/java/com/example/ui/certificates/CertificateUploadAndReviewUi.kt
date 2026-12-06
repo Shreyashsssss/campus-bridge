@@ -152,7 +152,7 @@ fun UploadCertificateBottomSheet(
                 color = InkPrimary
             )
             Text(
-                text = "Stored securely inside Campus Bridge and routed to $assignedMentorName for verification.",
+                text = "Stored securely inside Edu Bridge and routed to $assignedMentorName for verification.",
                 style = MaterialTheme.typography.bodySmall,
                 color = InkMuted
             )

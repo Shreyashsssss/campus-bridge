@@ -90,7 +90,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "hod_01",
                 loginId = "HOD01",
-                email = "hod@campusbridge.edu",
+                email = "hod@edubridge.edu",
                 password = "hod123",
                 fullName = "Dr. Kavita Deshmukh",
                 role = UserRoles.HOD,
@@ -101,7 +101,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "mnt_01",
                 loginId = "MNT101",
-                email = "arjun.mentor@campusbridge.edu",
+                email = "arjun.mentor@edubridge.edu",
                 password = "mentor123",
                 fullName = "Prof. Arjun Kulkarni",
                 role = UserRoles.MENTOR,
@@ -111,7 +111,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "mnt_02",
                 loginId = "MNT102",
-                email = "meera.mentor@campusbridge.edu",
+                email = "meera.mentor@edubridge.edu",
                 password = "mentor123",
                 fullName = "Dr. Meera Iyer",
                 role = UserRoles.MENTOR,
@@ -121,7 +121,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "mnt_03",
                 loginId = "MNT103",
-                email = "rohan.mentor@campusbridge.edu",
+                email = "rohan.mentor@edubridge.edu",
                 password = "mentor123",
                 fullName = "Prof. Rohan Verma",
                 role = UserRoles.MENTOR,
@@ -132,7 +132,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "stu_01",
                 loginId = "STU202601",
-                email = "aarav@campusbridge.edu",
+                email = "aarav@edubridge.edu",
                 password = "student123",
                 fullName = "Aarav Sharma",
                 role = UserRoles.STUDENT,
@@ -142,7 +142,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "stu_02",
                 loginId = "STU202602",
-                email = "ananya@campusbridge.edu",
+                email = "ananya@edubridge.edu",
                 password = "student123",
                 fullName = "Ananya Nair",
                 role = UserRoles.STUDENT,
@@ -152,7 +152,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "stu_03",
                 loginId = "STU202603",
-                email = "kabir@campusbridge.edu",
+                email = "kabir@edubridge.edu",
                 password = "student123",
                 fullName = "Kabir Mehta",
                 role = UserRoles.STUDENT,
@@ -162,7 +162,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "stu_04",
                 loginId = "STU202604",
-                email = "diya@campusbridge.edu",
+                email = "diya@edubridge.edu",
                 password = "student123",
                 fullName = "Diya Patel",
                 role = UserRoles.STUDENT,
@@ -172,7 +172,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "stu_05",
                 loginId = "STU202605",
-                email = "vikram@campusbridge.edu",
+                email = "vikram@edubridge.edu",
                 password = "student123",
                 fullName = "Vikram Rao",
                 role = UserRoles.STUDENT,
@@ -182,7 +182,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "stu_06",
                 loginId = "STU202606",
-                email = "sneha@campusbridge.edu",
+                email = "sneha@edubridge.edu",
                 password = "student123",
                 fullName = "Sneha Joshi",
                 role = UserRoles.STUDENT,
@@ -193,7 +193,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "par_01",
                 loginId = "PAR202601",
-                email = "parent.aarav@campusbridge.edu",
+                email = "parent.aarav@edubridge.edu",
                 password = "parent123",
                 fullName = "Mr. Rajesh Sharma",
                 role = UserRoles.PARENT,
@@ -203,7 +203,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "par_02",
                 loginId = "PAR202602",
-                email = "parent.ananya@campusbridge.edu",
+                email = "parent.ananya@edubridge.edu",
                 password = "parent123",
                 fullName = "Mrs. Lakshmi Nair",
                 role = UserRoles.PARENT,
@@ -213,7 +213,7 @@ object CampusSeedData {
             UserAccountEntity(
                 id = "par_03",
                 loginId = "PAR202603",
-                email = "parent.kabir@campusbridge.edu",
+                email = "parent.kabir@edubridge.edu",
                 password = "parent123",
                 fullName = "Mr. Suresh Mehta",
                 role = UserRoles.PARENT,
@@ -429,10 +429,10 @@ object CampusSeedData {
                         studentId = studentId,
                         courseId = session.courseId,
                         status = "PRESENT",
-                        verificationMethod = AttendanceMethods.TWO_FACTOR_GPS_QR,
-                        distanceMeters = 14.5 + (idx * 2.8),
-                        capturedLat = session.latitude + 0.0001,
-                        capturedLng = session.longitude + 0.0001,
+                        verificationMethod = AttendanceMethods.FACULTY_ROLL_CALL,
+                        distanceMeters = 0.0,
+                        capturedLat = 0.0,
+                        capturedLng = 0.0,
                         verifiedAt = session.startedAt + 240_000L
                     )
                 )
@@ -548,7 +548,7 @@ object CampusSeedData {
                         category = "Attendance Verification",
                         issuedDate = "2026-12-01",
                         status = "Verified",
-                        description = "Two-factor GPS and Dynamic QR verified attendance clearance dossier."
+                        description = "Verified semester attendance standing clearance dossier."
                     ),
                     CertificateEntity(
                         certificateId = "cert_cnd_${stu.studentId}",
@@ -568,8 +568,8 @@ object CampusSeedData {
         val notifications = listOf(
             NotificationEntity(
                 userId = "stu_01",
-                title = "Live Attendance Session Active",
-                message = "CS601 Distributed Systems (LH-201) is accepting 2FA GPS + Dynamic QR check-ins.",
+                title = "Class Attendance Session Open",
+                message = "CS601 Distributed Systems (LH-201) attendance session is now open.",
                 category = "ATTENDANCE",
                 createdAt = now - 300_000L
             ),
@@ -605,7 +605,7 @@ object CampusSeedData {
             NotificationEntity(
                 userId = "par_01",
                 title = "Absence Alert · Aarav Sharma",
-                message = "Aarav Sharma (CSE23A001) was marked ABSENT on ${isoDateDaysAgo(3)} for CS603 Network Security (Lab-302) with no 2FA check-in and no approved leave.",
+                message = "Aarav Sharma (CSE23A001) was marked ABSENT on ${isoDateDaysAgo(3)} for CS603 Network Security (Lab-302) with no attendance recorded and no approved leave.",
                 category = "ABSENT_ALERT",
                 createdAt = now - 3 * dayMs + 3_600_000L
             ),
@@ -759,7 +759,7 @@ object CampusSeedData {
                 bloodGroup = "O+",
                 fatherName = "Rajesh Nair",
                 motherName = "Lakshmi Nair",
-                localAddress = "Hostel Block C, Room 214, Campus Bridge University",
+                localAddress = "Hostel Block C, Room 214, Edu Bridge University",
                 permanentAddress = "42 Marine Drive, Kochi, Kerala 682031",
                 fatherPhone = "+91 98470 11223",
                 motherPhone = "+91 98470 44556",

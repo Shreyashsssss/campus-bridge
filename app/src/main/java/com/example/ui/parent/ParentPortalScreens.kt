@@ -66,9 +66,10 @@ import com.example.ui.attendance.buildDailyAttendanceMap
 import com.example.ui.components.AttendanceRing
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
+import com.example.ui.components.CollegeHeaderBanner
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FunctionBlockTile
 import com.example.ui.components.InitialsAvatar
-import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.formatTimestamp
@@ -124,6 +125,10 @@ fun ParentDashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        item {
+            CollegeHeaderBanner()
+        }
+
         // Parent Header
         item {
             Row(
@@ -220,14 +225,9 @@ fun ParentDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        AttendanceRing(percentage = childAttendancePct, size = 82.dp)
+                        AttendanceRing(percentage = childAttendancePct, size = 78.dp)
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(child.fullName, style = MaterialTheme.typography.titleLarge, color = InkPrimary)
-                            }
+                            Text(child.fullName, style = MaterialTheme.typography.titleLarge, color = InkPrimary)
                             Text(
                                 text = "${child.rollNumber} · Sem ${child.semester} · Sec ${child.section}",
                                 style = MonoCodeStyle,
@@ -240,65 +240,83 @@ fun ParentDashboardScreen(
                                 color = InkPrimary
                             )
                             Text(
-                                text = "Mentor: ${child.mentorName} (${child.mentorCabin})",
+                                text = "Mentor: ${child.mentorName}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkMuted
                             )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onOpenCalendar,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("parent_dash_open_calendar_btn"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Presenty Calendar")
-                        }
-                        OutlinedButton(
-                            onClick = onOpenRemarks,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("parent_dash_open_remarks_btn"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Outlined.Comment, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Remarks (${remarks.size})")
                         }
                     }
                 }
             }
         }
 
-        // Presenty & Alerts KPIs
+        // Clean 2-Column Function Blocks
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricTile(
-                    title = "Present Days",
-                    value = presentDays.toString(),
-                    subtitle = "Green on calendar",
-                    icon = Icons.Outlined.CheckCircle,
-                    accent = VerifiedEmerald,
-                    accentBg = VerifiedEmeraldBg,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    title = "Absent Days",
-                    value = absentDays.toString(),
-                    subtitle = "Red on calendar",
-                    icon = Icons.Outlined.HighlightOff,
-                    accent = AlertCrimson,
-                    accentBg = AlertCrimsonBg,
-                    modifier = Modifier.weight(1f)
-                )
+            SectionHeader(
+                title = "Parent Services",
+                subtitle = "Attendance calendar, remarks & absence alerts"
+            )
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Presenty Calendar",
+                        subtitle = "Green · Red · Grey daily",
+                        icon = Icons.Outlined.CalendarMonth,
+                        onClick = onOpenCalendar,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = "${presentDays}P · ${absentDays}A",
+                        badgeTone = if (absentDays > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parent_dash_open_calendar_btn")
+                    )
+                    FunctionBlockTile(
+                        title = "Kid's Remarks",
+                        subtitle = "Mentor & HOD feedback",
+                        icon = Icons.Outlined.Comment,
+                        onClick = onOpenRemarks,
+                        accent = VerifiedEmerald,
+                        accentBg = VerifiedEmeraldBg,
+                        badgeLabel = "${remarks.size}",
+                        badgeTone = BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parent_dash_open_remarks_btn")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Absence Alerts",
+                        subtitle = "Instant absent notices",
+                        icon = Icons.Outlined.NotificationsActive,
+                        onClick = onOpenAlerts,
+                        accent = if (unreadAbsenceAlerts.isNotEmpty()) AlertCrimson else PendingAmber,
+                        accentBg = if (unreadAbsenceAlerts.isNotEmpty()) AlertCrimsonBg else PendingAmberBg,
+                        badgeLabel = if (unreadAbsenceAlerts.isNotEmpty()) "${unreadAbsenceAlerts.size} New" else "${absenceAlerts.size}",
+                        badgeTone = if (unreadAbsenceAlerts.isNotEmpty()) BadgeTone.CRIMSON else BadgeTone.NEUTRAL,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parent_dash_open_alerts_btn")
+                    )
+                    FunctionBlockTile(
+                        title = "Daily Record",
+                        subtitle = "$presentDays present · $absentDays absent",
+                        icon = Icons.Outlined.CheckCircle,
+                        onClick = onOpenCalendar,
+                        accent = if (childAttendancePct >= 75.0) VerifiedEmerald else AlertCrimson,
+                        accentBg = if (childAttendancePct >= 75.0) VerifiedEmeraldBg else AlertCrimsonBg,
+                        badgeLabel = "${childAttendancePct.toInt()}%",
+                        badgeTone = if (childAttendancePct >= 75.0) BadgeTone.EMERALD else BadgeTone.CRIMSON,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parent_dash_summary_block")
+                    )
+                }
             }
         }
 
@@ -321,7 +339,7 @@ fun ParentDashboardScreen(
                 )
             }
         } else {
-            items(remarks.take(3), key = { it.remarkId }) { remark ->
+            items(remarks.take(2), key = { it.remarkId }) { remark ->
                 ParentRemarkCard(remark = remark)
             }
         }

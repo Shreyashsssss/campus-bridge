@@ -30,10 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Visibility
@@ -71,6 +70,7 @@ import com.example.data.model.UserAccountEntity
 import com.example.data.model.UserRoles
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
+import com.example.ui.components.CollegeHeaderBanner
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.AlertCrimsonBg
@@ -114,6 +114,9 @@ fun UnifiedLoginScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Official College Institutional Banner (TGPCET — DTE 4151 · NAAC A+ · NBA)
+            CollegeHeaderBanner()
+
             // Minimalist Crisp White + Cobalt Editorial Hero Card
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -124,7 +127,7 @@ fun UnifiedLoginScreen(
                 Column {
                     Image(
                         painter = painterResource(id = R.drawable.img_campus_hero_1796236511005),
-                        contentDescription = "Campus Bridge architectural banner",
+                        contentDescription = "Edu Bridge architectural banner",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -135,7 +138,7 @@ fun UnifiedLoginScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            StatusBadge(label = "CAMPUS BRIDGE ERP", tone = BadgeTone.COBALT)
+                            StatusBadge(label = "EDU BRIDGE ERP", tone = BadgeTone.COBALT)
                             StatusBadge(label = "UNIFIED RBAC", tone = BadgeTone.EMERALD)
                         }
                         Spacer(Modifier.height(10.dp))
@@ -310,7 +313,7 @@ fun UnifiedLoginScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "Campus Bridge Directory",
+                    text = "Edu Bridge Directory",
                     style = MaterialTheme.typography.titleLarge,
                     color = InkPrimary
                 )
@@ -493,7 +496,7 @@ fun RoleOnboardingScreen(
 ) {
     val highlights = when (user.role) {
         UserRoles.STUDENT -> listOf(
-            Triple(Icons.Outlined.GpsFixed, "Two-Factor Attendance", "Verify your live GPS inside the classroom geofence and scan the rotating 30s QR."),
+            Triple(Icons.Outlined.FactCheck, "Attendance & Presenty Calendar", "Track your subject-wise attendance percentage and color-coded daily presenty calendar."),
             Triple(Icons.Outlined.School, "Live Academics & Certificates", "Inspect marks, track two-stage leave approvals, and export verified PDFs."),
             Triple(Icons.Outlined.Groups, "Direct Mentor Visibility", "Your assigned mentor and mentoring notes stay synced live with department updates.")
         )
@@ -503,7 +506,7 @@ fun RoleOnboardingScreen(
             Triple(Icons.Outlined.Security, "Instant Absence Notifications", "Receive immediate alerts whenever your child is marked absent from a scheduled class.")
         )
         UserRoles.MENTOR -> listOf(
-            Triple(Icons.Outlined.QrCode2, "Dynamic QR Broadcaster", "Anchor sessions to your live classroom GPS and rotate signed QR codes every 30s."),
+            Triple(Icons.Outlined.FactCheck, "Direct Class Roll Call", "Open a class session and mark student attendance in seconds with automatic parent absence alerts."),
             Triple(Icons.Outlined.Groups, "Assigned Mentee Roster", "Track your assigned students' attendance, marks, and performance notes."),
             Triple(Icons.Outlined.Security, "First-Stage Leave Review", "Approve or decline mentee leaves and escalate verified applications to the HOD.")
         )

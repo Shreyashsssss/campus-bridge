@@ -395,6 +395,9 @@ interface CampusDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAttendanceRecord(record: AttendanceRecordEntity): Long
 
+    @Query("DELETE FROM attendance_records WHERE sessionId = :sessionId AND studentId = :studentId")
+    suspend fun deleteAttendanceRecord(sessionId: String, studentId: String)
+
     @Query(
         """
         SELECT
@@ -838,4 +841,32 @@ interface CampusDao {
             )
         }
     }
+
+    // Snapshot queries for Neon PostgreSQL cloud synchronization
+    @Query("SELECT * FROM user_accounts")
+    suspend fun getAllUsersSnapshot(): List<UserAccountEntity>
+
+    @Query("SELECT * FROM attendance_sessions")
+    suspend fun getAllSessionsSnapshot(): List<AttendanceSessionEntity>
+
+    @Query("SELECT * FROM attendance_records")
+    suspend fun getAllAttendanceRecordsSnapshot(): List<AttendanceRecordEntity>
+
+    @Query("SELECT * FROM leave_requests")
+    suspend fun getAllLeaveRequestsSnapshot(): List<LeaveRequestEntity>
+
+    @Query("SELECT * FROM study_materials")
+    suspend fun getAllStudyMaterialsSnapshot(): List<StudyMaterialEntity>
+
+    @Query("SELECT * FROM assignments")
+    suspend fun getAllAssignmentsSnapshot(): List<AssignmentEntity>
+
+    @Query("SELECT * FROM hod_broadcasts")
+    suspend fun getAllHodBroadcastsSnapshot(): List<HodBroadcastEntity>
+
+    @Query("SELECT * FROM student_remarks")
+    suspend fun getAllStudentRemarksSnapshot(): List<StudentRemarkEntity>
+
+    @Query("SELECT * FROM uploaded_certificates")
+    suspend fun getAllUploadedCertificatesSnapshot(): List<UploadedCertificateEntity>
 }

@@ -589,7 +589,7 @@ private fun SelectedDayDetailCard(
         when (status) {
             DailyAttendanceStatus.PRESENT -> {
                 Text(
-                    text = "Full-day attendance marked Present via Two-Factor GPS + Dynamic QR verification.",
+                    text = "Full-day attendance marked Present.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkMuted
                 )
@@ -602,7 +602,7 @@ private fun SelectedDayDetailCard(
             }
             DailyAttendanceStatus.ABSENT -> {
                 Text(
-                    text = "Marked Absent — scheduled class session(s) held with no 2FA check-in and no approved leave.",
+                    text = "Marked Absent — scheduled class session(s) held with no attendance recorded and no approved leave.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AlertCrimson
                 )

@@ -31,11 +31,13 @@ import com.example.data.model.UploadedCertificateWithStudent
 import com.example.data.model.UserAccountEntity
 import com.example.data.model.UserRoles
 import com.example.data.model.computeStudentProfileCompletion
+import com.example.data.remote.CloudInfrastructureCoordinator
+import com.example.data.remote.NeonAuthApiStatus
+import com.example.data.remote.NeonSyncStatus
+import com.example.data.remote.S3StorageStatus
 import com.example.data.repository.AttendanceCheckInOutcome
 import com.example.data.repository.CampusRepository
-import com.example.domain.AttendanceSecurityEngine
-import com.example.domain.LiveLocationProvider
-import com.example.domain.LiveLocationResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,7 +47,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface AuthStep {
@@ -60,56 +61,17 @@ sealed interface AuthStep {
     data class Authenticated(val user: UserAccountEntity) : AuthStep
 }
 
-sealed interface GpsGeofenceState {
-    data object Idle : GpsGeofenceState
-    data object Locating : GpsGeofenceState
-    data class InsideGeofence(
-        val latitude: Double,
-        val longitude: Double,
-        val accuracyMeters: Float,
-        val distanceMeters: Double,
-        val radiusMeters: Double,
-        val checkedAtMs: Long
-    ) : GpsGeofenceState
-    data class OutsideGeofence(
-        val latitude: Double,
-        val longitude: Double,
-        val accuracyMeters: Float,
-        val distanceMeters: Double,
-        val radiusMeters: Double
-    ) : GpsGeofenceState
-    data class Error(val message: String) : GpsGeofenceState
-}
-
-sealed interface QrVerificationState {
-    data object Locked : QrVerificationState
-    data object ReadyToScan : QrVerificationState
-    data object Scanning : QrVerificationState
-    data object Validating : QrVerificationState
-    data class Verified(val outcome: AttendanceCheckInOutcome.Verified) : QrVerificationState
-    data class Rejected(val stage: String, val reason: String) : QrVerificationState
-}
-
-data class TwoFactorUiState(
-    val selectedSessionId: String? = null,
-    val gpsState: GpsGeofenceState = GpsGeofenceState.Idle,
-    val qrState: QrVerificationState = QrVerificationState.Locked
-)
-
-sealed interface MentorGpsAnchorState {
-    data object Idle : MentorGpsAnchorState
-    data object Capturing : MentorGpsAnchorState
-    data class Captured(val lat: Double, val lng: Double, val accuracyMeters: Float) : MentorGpsAnchorState
-    data class Error(val message: String) : MentorGpsAnchorState
-}
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class CampusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = CampusDatabase.getInstance(application)
     val repository = CampusRepository(database.campusDao())
+    private val cloudCoordinator = CloudInfrastructureCoordinator(database.campusDao())
     private val sessionPrefs = SessionPreferences(application)
-    private val locationProvider = LiveLocationProvider(application)
+
+    val neonSyncStatus: StateFlow<NeonSyncStatus> = cloudCoordinator.neonStatus
+    val neonAuthStatus: StateFlow<NeonAuthApiStatus> = cloudCoordinator.neonAuthStatus
+    val s3StorageStatus: StateFlow<S3StorageStatus> = cloudCoordinator.s3Status
 
     private val _authStep = MutableStateFlow<AuthStep>(AuthStep.Loading)
     val authStep: StateFlow<AuthStep> = _authStep.asStateFlow()
@@ -121,14 +83,6 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
-
-    // Two-Factor Attendance State (Student)
-    private val _twoFactorState = MutableStateFlow(TwoFactorUiState())
-    val twoFactorState: StateFlow<TwoFactorUiState> = _twoFactorState.asStateFlow()
-
-    // Mentor Live GPS Anchor State
-    private val _mentorGpsAnchor = MutableStateFlow<MentorGpsAnchorState>(MentorGpsAnchorState.Idle)
-    val mentorGpsAnchor: StateFlow<MentorGpsAnchorState> = _mentorGpsAnchor.asStateFlow()
 
     // Directory of all seeded accounts (for unified login quick-reference drawer)
     val allAccounts: StateFlow<List<UserAccountEntity>> = repository.observeAllUsers()
@@ -322,6 +276,16 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+            if (cloudCoordinator.isNeonConfigured()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.syncFullSnapshotToNeon()
+                }
+            }
+            if (cloudCoordinator.isNeonAuthDataApiConfigured()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.verifyNeonAuthAndDataApi()
+                }
+            }
             sessionPrefs.sessionFlow.collect { session ->
                 hasSeenOnboarding = session.hasSeenOnboarding
                 val savedId = session.userId
@@ -350,6 +314,49 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         _bannerMessage.value = msg
     }
 
+    private fun scheduleNeonMirror() {
+        if (!cloudCoordinator.isNeonConfigured()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudCoordinator.mirrorSnapshotIfConfigured()
+        }
+    }
+
+    fun syncWithNeonNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudCoordinator.syncFullSnapshotToNeon()
+                .onSuccess { count ->
+                    showBanner("Neon PostgreSQL synced ($count ERP records).")
+                }
+                .onFailure { err ->
+                    showBanner(err.message ?: "Neon sync unavailable.")
+                }
+        }
+    }
+
+    fun testS3StorageUpload() {
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudCoordinator.testS3UploadAndPresign()
+                .onSuccess { uploaded ->
+                    showBanner("S3 PutObject succeeded (${uploaded.bucket}/${uploaded.objectKey}) with 1-hr presigned URL.")
+                }
+                .onFailure { err ->
+                    showBanner(err.message ?: "S3 upload unavailable.")
+                }
+        }
+    }
+
+    fun verifyNeonAuthAndDataApi() {
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudCoordinator.verifyNeonAuthAndDataApi()
+                .onSuccess { (_, dataHost) ->
+                    showBanner("Neon Auth & Data API reachable ($dataHost).")
+                }
+                .onFailure { err ->
+                    showBanner(err.message ?: "Unable to verify Neon Auth & Data API.")
+                }
+        }
+    }
+
     // Unified Login: routes Student -> Student Portal, Mentor -> Mentor Portal, HOD -> HOD Portal
     fun submitLogin(identifier: String, password: String, requireOtp: Boolean) {
         viewModelScope.launch {
@@ -362,6 +369,11 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
             if (user == null) {
                 _authError.value = "Invalid credentials. Check ID/email or view Campus Accounts below."
                 return@launch
+            }
+            if (cloudCoordinator.isNeonAuthDataApiConfigured()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.signInNeonAuth(user.email, password)
+                }
             }
             if (requireOtp) {
                 val otp = (100000..999999).random().toString()
@@ -391,7 +403,6 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun completeSignIn(user: UserAccountEntity) {
         _activeUserId.value = user.id
-        resetTwoFactorState()
         if (user.role == UserRoles.STUDENT && !repository.isStudentProfileComplete(user.id)) {
             _authStep.value = AuthStep.StudentDetailsSetup(user)
             return
@@ -502,6 +513,16 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 fileName = fileName,
                 mimeType = mimeType
             )
+            if (cloudCoordinator.isS3Configured() && localFilePath.isNotBlank()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.uploadAttachmentToS3IfConfigured(
+                        categoryFolder = "marksheets/$studentId",
+                        localFilePath = localFilePath,
+                        fileName = fileName,
+                        mimeType = mimeType
+                    )
+                }
+            }
             showBanner("Semester $semesterNumber mark sheet saved.")
         }
     }
@@ -515,165 +536,79 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     fun signOut() {
         viewModelScope.launch {
+            launch(Dispatchers.IO) {
+                cloudCoordinator.signOutNeonAuth()
+            }
             sessionPrefs.clearSession()
             _activeUserId.value = null
-            resetTwoFactorState()
-            _mentorGpsAnchor.value = MentorGpsAnchorState.Idle
             _authError.value = null
             _authStep.value = AuthStep.Login
         }
     }
 
-    // Two-Factor Attendance Actions (Strict Live GPS -> Live CameraX QR -> Backend Session Validation)
-    fun selectAttendanceSession(sessionId: String) {
-        _twoFactorState.value = TwoFactorUiState(
-            selectedSessionId = sessionId,
-            gpsState = GpsGeofenceState.Idle,
-            qrState = QrVerificationState.Locked
-        )
-    }
-
-    fun resetTwoFactorState() {
-        _twoFactorState.value = TwoFactorUiState()
-    }
-
-    fun verifyLiveCampusGeofence(session: ActiveSessionWithCourse) {
-        viewModelScope.launch {
-            _twoFactorState.update {
-                it.copy(
-                    selectedSessionId = session.sessionId,
-                    gpsState = GpsGeofenceState.Locating,
-                    qrState = QrVerificationState.Locked
-                )
-            }
-            when (val fix = locationProvider.fetchCurrentLocation()) {
-                is LiveLocationResult.Failure -> {
-                    _twoFactorState.update {
-                        it.copy(
-                            gpsState = GpsGeofenceState.Error(fix.reason),
-                            qrState = QrVerificationState.Locked
-                        )
-                    }
-                }
-                is LiveLocationResult.Success -> {
-                    val distance = AttendanceSecurityEngine.distanceMeters(
-                        lat1 = fix.latitude,
-                        lng1 = fix.longitude,
-                        lat2 = session.latitude,
-                        lng2 = session.longitude
-                    )
-                    if (distance <= session.radiusMeters) {
-                        _twoFactorState.update {
-                            it.copy(
-                                gpsState = GpsGeofenceState.InsideGeofence(
-                                    latitude = fix.latitude,
-                                    longitude = fix.longitude,
-                                    accuracyMeters = fix.accuracyMeters,
-                                    distanceMeters = distance,
-                                    radiusMeters = session.radiusMeters,
-                                    checkedAtMs = fix.timestampMs
-                                ),
-                                qrState = QrVerificationState.ReadyToScan
-                            )
-                        }
-                    } else {
-                        _twoFactorState.update {
-                            it.copy(
-                                gpsState = GpsGeofenceState.OutsideGeofence(
-                                    latitude = fix.latitude,
-                                    longitude = fix.longitude,
-                                    accuracyMeters = fix.accuracyMeters,
-                                    distanceMeters = distance,
-                                    radiusMeters = session.radiusMeters
-                                ),
-                                qrState = QrVerificationState.Locked
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    fun startQrCameraScan() {
-        val current = _twoFactorState.value
-        if (current.gpsState !is GpsGeofenceState.InsideGeofence) return
-        _twoFactorState.update { it.copy(qrState = QrVerificationState.Scanning) }
-    }
-
-    fun onLiveQrScanned(rawPayload: String) {
+    // Student Direct Attendance Check-In (No GPS or QR)
+    fun checkInStudentToSession(sessionId: String) {
         val studentId = _activeUserId.value ?: return
-        val current = _twoFactorState.value
-        val gps = current.gpsState as? GpsGeofenceState.InsideGeofence ?: return
-        if (current.qrState is QrVerificationState.Validating || current.qrState is QrVerificationState.Verified) {
-            return
-        }
-
         viewModelScope.launch {
-            _twoFactorState.update { it.copy(qrState = QrVerificationState.Validating) }
-            val outcome = repository.validateAndRecordTwoFactorAttendance(
-                studentId = studentId,
-                rawQrContent = rawPayload,
-                studentLat = gps.latitude,
-                studentLng = gps.longitude
-            )
-            when (outcome) {
-                is AttendanceCheckInOutcome.Verified -> {
-                    _twoFactorState.update { it.copy(qrState = QrVerificationState.Verified(outcome)) }
-                    showBanner("2FA attendance verified for ${outcome.courseCode} (${outcome.classroom}).")
+            when (val outcome = repository.recordDirectAttendance(sessionId = sessionId, studentId = studentId)) {
+                is AttendanceCheckInOutcome.Recorded -> {
+                    scheduleNeonMirror()
+                    showBanner("Marked Present for ${outcome.courseCode} (${outcome.classroom}).")
                 }
                 is AttendanceCheckInOutcome.Rejected -> {
-                    _twoFactorState.update {
-                        it.copy(qrState = QrVerificationState.Rejected(outcome.stage, outcome.reason))
-                    }
+                    showBanner(outcome.reason)
                 }
             }
         }
     }
 
-    // Mentor Live Attendance Session Actions
-    fun captureMentorLiveGpsAnchor() {
-        viewModelScope.launch {
-            _mentorGpsAnchor.value = MentorGpsAnchorState.Capturing
-            when (val fix = locationProvider.fetchCurrentLocation()) {
-                is LiveLocationResult.Success -> {
-                    _mentorGpsAnchor.value = MentorGpsAnchorState.Captured(
-                        lat = fix.latitude,
-                        lng = fix.longitude,
-                        accuracyMeters = fix.accuracyMeters
-                    )
-                }
-                is LiveLocationResult.Failure -> {
-                    _mentorGpsAnchor.value = MentorGpsAnchorState.Error(fix.reason)
-                }
-            }
-        }
-    }
-
-    fun launchMentorDynamicQrSession(
+    // Mentor Direct Attendance Session & Roll Call Actions
+    fun startMentorAttendanceSession(
         course: CourseEntity,
-        campusName: String,
-        radiusMeters: Double
+        campusName: String
     ) {
         val mentorId = _activeUserId.value ?: return
-        val anchor = _mentorGpsAnchor.value as? MentorGpsAnchorState.Captured ?: return
         viewModelScope.launch {
-            repository.startLiveAttendanceSession(
+            repository.startAttendanceSession(
                 courseId = course.courseId,
                 mentorId = mentorId,
                 classroom = course.classroom,
-                campusName = campusName.trim().ifEmpty { "Main Campus" },
-                latitude = anchor.lat,
-                longitude = anchor.lng,
-                radiusMeters = radiusMeters
+                campusName = campusName.trim().ifEmpty { "Main Campus" }
             )
-            showBanner("Live 2FA session started for ${course.code} (${course.classroom}).")
+            scheduleNeonMirror()
+            showBanner("Attendance session opened for ${course.code} (${course.classroom}).")
+        }
+    }
+
+    fun toggleStudentAttendanceInSession(
+        sessionId: String,
+        studentId: String,
+        present: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.toggleStudentAttendanceInSession(sessionId, studentId, present)
+            scheduleNeonMirror()
+        }
+    }
+
+    fun markAllStudentsPresentInSession(
+        sessionId: String,
+        studentIds: List<String>
+    ) {
+        viewModelScope.launch {
+            val added = repository.markAllStudentsPresent(sessionId, studentIds)
+            scheduleNeonMirror()
+            showBanner(
+                if (added > 0) "Marked $added student(s) present."
+                else "All enrolled students are already marked present."
+            )
         }
     }
 
     fun closeMentorSession(sessionId: String) {
         viewModelScope.launch {
             val alertsSent = repository.closeAttendanceSession(sessionId)
+            scheduleNeonMirror()
             showBanner(
                 if (alertsSent > 0) {
                     "Session closed. Sent $alertsSent absence alert(s) to parents of absent students."
@@ -694,7 +629,10 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         val studentId = _activeUserId.value ?: return
         viewModelScope.launch {
             repository.submitLeaveRequest(studentId, leaveType, startDate, endDate, reason)
-                .onSuccess { showBanner("Leave application submitted to your mentor.") }
+                .onSuccess {
+                    scheduleNeonMirror()
+                    showBanner("Leave application submitted to your mentor.")
+                }
                 .onFailure { showBanner(it.message ?: "Unable to submit leave.") }
         }
     }
@@ -710,6 +648,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     fun decideLeaveAsMentor(leaveId: Long, approve: Boolean, remark: String) {
         viewModelScope.launch {
             repository.mentorDecideLeave(leaveId, approve, remark)
+            scheduleNeonMirror()
             showBanner(if (approve) "Leave approved and forwarded to HOD." else "Leave request declined.")
         }
     }
@@ -717,6 +656,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     fun saveMentorNote(studentId: String, note: String) {
         viewModelScope.launch {
             repository.updateMentorNote(studentId, note, currentUser.value)
+            scheduleNeonMirror()
             showBanner("Remark saved — synced to Student, Parent & HOD.")
         }
     }
@@ -725,6 +665,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         val author = currentUser.value ?: return
         viewModelScope.launch {
             repository.addStudentRemark(studentId, author, category, remarkText)
+            scheduleNeonMirror()
             showBanner("$category remark added and parent notified.")
         }
     }
@@ -749,6 +690,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     fun decideLeaveAsHod(leaveId: Long, approve: Boolean, remark: String) {
         viewModelScope.launch {
             repository.hodDecideLeave(leaveId, approve, remark)
+            scheduleNeonMirror()
             showBanner(if (approve) "Final HOD approval granted." else "Leave request rejected by HOD.")
         }
     }
@@ -811,6 +753,17 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 fileName = fileName,
                 mimeType = mimeType
             ).onSuccess {
+                scheduleNeonMirror()
+                if (cloudCoordinator.isS3Configured() && localFilePath.isNotBlank()) {
+                    launch(Dispatchers.IO) {
+                        cloudCoordinator.uploadAttachmentToS3IfConfigured(
+                            categoryFolder = "certificates/$studentId",
+                            localFilePath = localFilePath,
+                            fileName = fileName,
+                            mimeType = mimeType
+                        )
+                    }
+                }
                 showBanner("$certificateType certificate stored and sent to your mentor for verification.")
             }.onFailure {
                 showBanner(it.message ?: "Unable to store certificate.")
@@ -821,6 +774,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     fun reviewUploadedCertificateAsMentor(uploadId: Long, approve: Boolean, remark: String) {
         viewModelScope.launch {
             repository.mentorReviewUploadedCertificate(uploadId, approve, remark)
+            scheduleNeonMirror()
             showBanner(
                 if (approve) "Certificate marked Verified. Student notified."
                 else "Certificate rejected. Student notified to re-upload."
@@ -855,6 +809,17 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 fileName = fileName,
                 mimeType = mimeType
             )
+            scheduleNeonMirror()
+            if (cloudCoordinator.isS3Configured() && localFilePath.isNotBlank()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.uploadAttachmentToS3IfConfigured(
+                        categoryFolder = "study-materials/$courseCode",
+                        localFilePath = localFilePath,
+                        fileName = fileName,
+                        mimeType = mimeType
+                    )
+                }
+            }
             showBanner("Published \"$title\" — visible to all students now.")
         }
     }
@@ -885,6 +850,17 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 fileName = fileName,
                 mimeType = mimeType
             )
+            scheduleNeonMirror()
+            if (cloudCoordinator.isS3Configured() && localFilePath.isNotBlank()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.uploadAttachmentToS3IfConfigured(
+                        categoryFolder = "study-materials/$courseCode",
+                        localFilePath = localFilePath,
+                        fileName = fileName,
+                        mimeType = mimeType
+                    )
+                }
+            }
             showBanner("Updated \"$title\" — all students notified.")
         }
     }
@@ -921,6 +897,17 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 fileName = fileName,
                 mimeType = mimeType
             )
+            scheduleNeonMirror()
+            if (cloudCoordinator.isS3Configured() && localFilePath.isNotBlank()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.uploadAttachmentToS3IfConfigured(
+                        categoryFolder = "assignments/${course.code}",
+                        localFilePath = localFilePath,
+                        fileName = fileName,
+                        mimeType = mimeType
+                    )
+                }
+            }
             showBanner("Created ${course.code} assignment \"$title\" for Sem ${course.semester} students.")
         }
     }
@@ -949,6 +936,16 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 fileName = fileName,
                 mimeType = mimeType
             )
+            if (cloudCoordinator.isS3Configured() && localFilePath.isNotBlank()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.uploadAttachmentToS3IfConfigured(
+                        categoryFolder = "submissions/$assignmentId/$studentId",
+                        localFilePath = localFilePath,
+                        fileName = fileName,
+                        mimeType = mimeType
+                    )
+                }
+            }
             showBanner("Assignment submitted! Status updated for your faculty mentor.")
         }
     }
@@ -997,6 +994,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 alsoPostToStudyMaterialUpdates = alsoPostToStudyMaterialUpdates
             )
             if (count > 0) {
+                scheduleNeonMirror()
                 showBanner("Sent \"$title\" to $count student(s).")
             } else {
                 showBanner("No matching students found for this audience.")

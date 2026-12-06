@@ -20,7 +20,8 @@ object LeaveStatuses {
 }
 
 object AttendanceMethods {
-    const val TWO_FACTOR_GPS_QR = "2FA_GPS_DYNAMIC_QR"
+    const val FACULTY_ROLL_CALL = "FACULTY_ROLL_CALL"
+    const val DIRECT_CHECKIN = "DIRECT_CHECKIN"
 }
 
 object CertificateVerificationStatuses {

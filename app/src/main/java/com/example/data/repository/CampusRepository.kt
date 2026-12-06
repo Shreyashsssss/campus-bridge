@@ -32,26 +32,21 @@ import com.example.data.model.UploadedCertificateWithStudent
 import com.example.data.model.UserAccountEntity
 import com.example.data.model.UserRoles
 import com.example.data.model.computeStudentProfileCompletion
-import com.example.domain.AttendanceSecurityEngine
-import com.example.domain.TokenValidationResult
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
-import kotlin.math.roundToInt
 
 sealed interface AttendanceCheckInOutcome {
-    data class Verified(
+    data class Recorded(
         val sessionId: String,
         val courseCode: String,
         val courseTitle: String,
         val classroom: String,
-        val distanceMeters: Double,
         val verifiedAt: Long
     ) : AttendanceCheckInOutcome
 
-    data class Rejected(val stage: String, val reason: String) : AttendanceCheckInOutcome
+    data class Rejected(val reason: String) : AttendanceCheckInOutcome
 }
 
 class CampusRepository(private val dao: CampusDao) {
@@ -158,15 +153,12 @@ class CampusRepository(private val dao: CampusDao) {
     fun observeAllAttendanceRecords(): Flow<List<AttendanceRecordWithCourse>> =
         dao.observeAllAttendanceRecords()
 
-    // Mentor: Launch a live GPS-anchored dynamic QR attendance session
-    suspend fun startLiveAttendanceSession(
+    // Mentor: Open a class attendance session (direct roll call — no GPS or QR)
+    suspend fun startAttendanceSession(
         courseId: String,
         mentorId: String,
         classroom: String,
-        campusName: String,
-        latitude: Double,
-        longitude: Double,
-        radiusMeters: Double
+        campusName: String
     ): AttendanceSessionEntity {
         val now = System.currentTimeMillis()
         dao.closeActiveMentorSessions(mentorId)
@@ -178,12 +170,12 @@ class CampusRepository(private val dao: CampusDao) {
             mentorId = mentorId,
             classroom = classroom,
             campusName = campusName,
-            latitude = latitude,
-            longitude = longitude,
-            radiusMeters = radiusMeters,
-            secretSeed = UUID.randomUUID().toString().replace("-", "").take(16).uppercase(),
+            latitude = 0.0,
+            longitude = 0.0,
+            radiusMeters = 0.0,
+            secretSeed = "",
             startedAt = now,
-            expiresAt = now + 3_600_000L, // 60 min session window
+            expiresAt = now + 3_600_000L,
             isActive = true
         )
         dao.insertSession(session)
@@ -192,7 +184,7 @@ class CampusRepository(private val dao: CampusDao) {
 
     /**
      * Closes an active attendance session and automatically sends Absence Alert notifications
-     * to the linked Parent account(s) of any enrolled student who did not check in and has no
+     * to the linked Parent account(s) of any enrolled student who was not marked present and has no
      * approved leave covering the session date.
      */
     suspend fun closeAttendanceSession(sessionId: String): Int {
@@ -226,7 +218,7 @@ class CampusRepository(private val dao: CampusDao) {
                     NotificationEntity(
                         userId = parentId,
                         title = "Absence Alert · ${studentUser.fullName}",
-                        message = "${studentUser.fullName}$rollTag was marked ABSENT on $sessionDateKey for ${course.code} ${course.title} (${session.classroom}) with no 2FA check-in and no approved leave.",
+                        message = "${studentUser.fullName}$rollTag was marked ABSENT on $sessionDateKey for ${course.code} ${course.title} (${session.classroom}) with no attendance recorded and no approved leave.",
                         category = "ABSENT_ALERT",
                         isRead = false,
                         createdAt = now
@@ -239,96 +231,39 @@ class CampusRepository(private val dao: CampusDao) {
     }
 
     /**
-     * Multi-layer Two-Factor Attendance Validation & Recording:
-     * 1. Parses scanned time-sensitive QR payload
-     * 2. Validates student enrollment & timetable eligibility
-     * 3. Validates backend attendance session state & expiry
-     * 4. Re-validates Factor 1 live GPS coordinates against campus/classroom geofence
-     * 5. Validates Factor 2 cryptographic time-sensitive QR signature & 30-second window
-     * 6. Prevents duplicate submission for the same session
-     * 7. Atomically records attendance with verification method, GPS distance, coordinates, and timestamp
+     * Direct student attendance check-in for an active class session (no GPS or QR required).
      */
-    suspend fun validateAndRecordTwoFactorAttendance(
+    suspend fun recordDirectAttendance(
+        sessionId: String,
         studentId: String,
-        rawQrContent: String,
-        studentLat: Double,
-        studentLng: Double
+        markedByFaculty: Boolean = false
     ): AttendanceCheckInOutcome {
         val now = System.currentTimeMillis()
-
-        val parsed = AttendanceSecurityEngine.parseQrPayload(rawQrContent)
-            ?: return AttendanceCheckInOutcome.Rejected(
-                stage = "Factor 2 · QR Format",
-                reason = "Unrecognized QR code. Please scan an official Campus Bridge faculty session QR."
-            )
-
         val user = dao.getUserById(studentId)
         val profile = dao.getStudentProfile(studentId)
         if (user == null || profile == null) {
-            return AttendanceCheckInOutcome.Rejected(
-                stage = "Backend Validation",
-                reason = "Student account could not be verified."
-            )
+            return AttendanceCheckInOutcome.Rejected("Student account could not be verified.")
         }
 
-        val session = dao.getSessionById(parsed.sessionId)
-            ?: return AttendanceCheckInOutcome.Rejected(
-                stage = "Backend Validation",
-                reason = "Attendance session '${parsed.sessionId}' was not found."
-            )
+        val session = dao.getSessionById(sessionId)
+            ?: return AttendanceCheckInOutcome.Rejected("Attendance session was not found.")
 
         if (!session.isActive || now > session.expiresAt) {
-            return AttendanceCheckInOutcome.Rejected(
-                stage = "Backend Validation",
-                reason = "This attendance session has closed or expired."
-            )
+            return AttendanceCheckInOutcome.Rejected("This attendance session has closed.")
         }
 
         val course = dao.getCourseById(session.courseId)
-            ?: return AttendanceCheckInOutcome.Rejected(
-                stage = "Timetable Validation",
-                reason = "Scheduled course record not found."
-            )
+            ?: return AttendanceCheckInOutcome.Rejected("Scheduled course record not found.")
 
-        if (course.department != user.department || course.semester != profile.semester) {
+        if (!markedByFaculty && (course.department != user.department || course.semester != profile.semester)) {
             return AttendanceCheckInOutcome.Rejected(
-                stage = "Timetable Validation",
-                reason = "You are not enrolled in ${course.code} (${course.department}, Sem ${course.semester})."
+                "You are not enrolled in ${course.code} (${course.department}, Sem ${course.semester})."
             )
         }
 
-        // Factor 1: Geofence verification
-        val distanceMeters = AttendanceSecurityEngine.distanceMeters(
-            lat1 = studentLat,
-            lng1 = studentLng,
-            lat2 = session.latitude,
-            lng2 = session.longitude
-        )
-        if (distanceMeters > session.radiusMeters) {
-            return AttendanceCheckInOutcome.Rejected(
-                stage = "Factor 1 · GPS Geofence",
-                reason = "Outside permitted geofence (${distanceMeters.roundToInt()}m from ${session.classroom}; limit ${session.radiusMeters.roundToInt()}m)."
-            )
-        }
-
-        // Factor 2: Time-sensitive QR cryptographic signature & 30s rotating window
-        when (val tokenCheck = AttendanceSecurityEngine.validateTimeSensitiveToken(session, parsed, now)) {
-            is TokenValidationResult.Expired -> return AttendanceCheckInOutcome.Rejected(
-                stage = "Factor 2 · Dynamic QR",
-                reason = tokenCheck.message
-            )
-            is TokenValidationResult.Invalid -> return AttendanceCheckInOutcome.Rejected(
-                stage = "Factor 2 · Dynamic QR",
-                reason = tokenCheck.message
-            )
-            TokenValidationResult.Valid -> Unit
-        }
-
-        // Duplicate prevention
         if (dao.countDuplicateRecord(session.sessionId, studentId) > 0) {
             return AttendanceCheckInOutcome.Rejected(
-                stage = "Duplicate Guard",
-                reason = "Your attendance for ${course.code} (${session.sessionId}) is already recorded."
+                "Attendance for ${course.code} is already marked present."
             )
         }
 
@@ -338,10 +273,14 @@ class CampusRepository(private val dao: CampusDao) {
                 studentId = studentId,
                 courseId = session.courseId,
                 status = "PRESENT",
-                verificationMethod = AttendanceMethods.TWO_FACTOR_GPS_QR,
-                distanceMeters = distanceMeters,
-                capturedLat = studentLat,
-                capturedLng = studentLng,
+                verificationMethod = if (markedByFaculty) {
+                    AttendanceMethods.FACULTY_ROLL_CALL
+                } else {
+                    AttendanceMethods.DIRECT_CHECKIN
+                },
+                distanceMeters = 0.0,
+                capturedLat = 0.0,
+                capturedLng = 0.0,
                 verifiedAt = now
             )
         )
@@ -349,21 +288,46 @@ class CampusRepository(private val dao: CampusDao) {
         dao.insertNotification(
             NotificationEntity(
                 userId = studentId,
-                title = "Attendance Verified · ${course.code}",
-                message = "2FA check-in confirmed in ${session.classroom} (${distanceMeters.roundToInt()}m from anchor).",
+                title = "Attendance Marked · ${course.code}",
+                message = "Marked Present for ${course.code} ${course.title} in ${session.classroom}.",
                 category = "ATTENDANCE",
                 createdAt = now
             )
         )
 
-        return AttendanceCheckInOutcome.Verified(
+        return AttendanceCheckInOutcome.Recorded(
             sessionId = session.sessionId,
             courseCode = course.code,
             courseTitle = course.title,
             classroom = session.classroom,
-            distanceMeters = distanceMeters,
             verifiedAt = now
         )
+    }
+
+    suspend fun toggleStudentAttendanceInSession(
+        sessionId: String,
+        studentId: String,
+        present: Boolean
+    ) {
+        if (present) {
+            recordDirectAttendance(sessionId = sessionId, studentId = studentId, markedByFaculty = true)
+        } else {
+            dao.deleteAttendanceRecord(sessionId, studentId)
+        }
+    }
+
+    suspend fun markAllStudentsPresent(
+        sessionId: String,
+        studentIds: List<String>
+    ): Int {
+        var added = 0
+        for (sid in studentIds) {
+            if (dao.countDuplicateRecord(sessionId, sid) == 0) {
+                val res = recordDirectAttendance(sessionId = sessionId, studentId = sid, markedByFaculty = true)
+                if (res is AttendanceCheckInOutcome.Recorded) added++
+            }
+        }
+        return added
     }
 
     // Leave Workflow

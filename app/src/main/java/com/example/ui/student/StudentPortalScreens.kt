@@ -19,12 +19,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
@@ -81,7 +83,9 @@ import com.example.ui.certificates.UploadCertificateBottomSheet
 import com.example.ui.components.AttendanceRing
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
+import com.example.ui.components.CollegeHeaderBanner
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FunctionBlockTile
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.LeaveStatusPipeline
 import com.example.ui.components.MetricTile
@@ -89,11 +93,18 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.formatTimestamp
 import com.example.ui.components.leaveStatusLabelAndTone
+import com.example.ui.profile.DepartmentResourceLink
+import com.example.ui.profile.RoleBadgeSpec
+import com.example.ui.profile.UserProfileScreen
+import com.example.ui.profile.UserProfileUiState
 import com.example.ui.theme.AlertCrimson
+import com.example.ui.theme.AlertCrimsonBg
 import com.example.ui.theme.CobaltContainer
 import com.example.ui.theme.CobaltDark
 import com.example.ui.theme.CobaltPrimary
 import com.example.ui.theme.HairlineOutline
+import com.example.ui.theme.InfoIndigo
+import com.example.ui.theme.InfoIndigoBg
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.MonoCodeStyle
@@ -103,6 +114,7 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.VerifiedEmerald
 import com.example.ui.theme.VerifiedEmeraldBg
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun StudentDashboardScreen(
@@ -118,6 +130,7 @@ fun StudentDashboardScreen(
     onOpenAttendance: () -> Unit,
     onOpenAttendanceCalendar: () -> Unit,
     onOpenLeave: () -> Unit,
+    onOpenMarks: () -> Unit,
     onOpenStudyMaterial: () -> Unit,
     onOpenAssignments: () -> Unit,
     onOpenAcademics: () -> Unit,
@@ -143,9 +156,13 @@ fun StudentDashboardScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Welcome Header
+        item {
+            CollegeHeaderBanner()
+        }
+
+        // Minimalist Student Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -169,17 +186,64 @@ fun StudentDashboardScreen(
                         color = InkMuted
                     )
                 }
-                InitialsAvatar(fullName = student.fullName, size = 48.dp)
+                Surface(
+                    onClick = onOpenProfile,
+                    shape = RoundedCornerShape(999.dp),
+                    color = CobaltContainer
+                ) {
+                    InitialsAvatar(fullName = student.fullName, size = 46.dp)
+                }
             }
         }
 
-        // Active Live 2FA Attendance Banner
+        // Compact Overview Card (Attendance + CGPA + Mentor in one clean card)
+        item {
+            CampusCard(contentPadding = 16.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AttendanceRing(percentage = overallAttendancePct, size = 76.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "CGPA ${String.format(Locale.US, "%.2f", student.cgpa)}",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = InkPrimary
+                            )
+                            StatusBadge(
+                                label = student.academicStanding,
+                                tone = if (student.academicStanding == "Watchlist") BadgeTone.AMBER else BadgeTone.EMERALD
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Mentor: ${student.mentorName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = "${student.mentorDesignation} · ${student.mentorCabin}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkMuted
+                        )
+                    }
+                }
+            }
+        }
+
+        // Open Class Attendance Strip (only when a session is open)
         if (activeSessions.isNotEmpty()) {
             val topSession = activeSessions.first()
             item {
                 CampusCard(
                     containerColor = CobaltPrimary,
                     borderColor = CobaltPrimary,
+                    contentPadding = 14.dp,
                     onClick = onOpenAttendance,
                     modifier = Modifier.testTag("student_live_checkin_cta")
                 ) {
@@ -189,25 +253,19 @@ fun StudentDashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Surface(
-                                color = PureWhite.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(999.dp)
-                            ) {
-                                Text(
-                                    text = "LIVE 2FA SESSION · ${topSession.classroom}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PureWhite,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "OPEN SESSION · ${topSession.classroom}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PureWhite.copy(alpha = 0.85f)
+                            )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = "${topSession.courseCode} · ${topSession.courseTitle}",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = PureWhite
                             )
                             Text(
-                                text = "Verify campus GPS geofence + scan rotating QR",
+                                text = "Tap to mark attendance or view class status",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PureWhite.copy(alpha = 0.85f)
                             )
@@ -215,14 +273,14 @@ fun StudentDashboardScreen(
                         Spacer(Modifier.width(10.dp))
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(PureWhite),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Filled.QrCodeScanner,
-                                contentDescription = "Open 2FA Attendance",
+                                Icons.Outlined.FactCheck,
+                                contentDescription = "Open Attendance",
                                 tint = CobaltPrimary
                             )
                         }
@@ -231,340 +289,226 @@ fun StudentDashboardScreen(
             }
         }
 
-        // Attendance Health + KPI Grid
+        // Student Function Blocks Grid (Clean, 1-tap access to every module)
         item {
-            CampusCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    AttendanceRing(percentage = overallAttendancePct, size = 82.dp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "2FA Verified Attendance",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InkPrimary
-                        )
-                        Text(
-                            text = if (overallAttendancePct >= 75.0) {
-                                "Standing is healthy and above the 75% department requirement."
-                            } else {
-                                "Below 75% threshold — attend upcoming sessions to recover."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        StatusBadge(
-                            label = student.academicStanding,
-                            tone = if (student.academicStanding == "Watchlist") BadgeTone.AMBER else BadgeTone.EMERALD
-                        )
-                    }
-                }
-            }
+            SectionHeader(
+                title = "Student Services",
+                subtitle = "Select a block to open its workspace"
+            )
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                MetricTile(
-                    title = "Cumulative GPA",
-                    value = String.format(Locale.US, "%.2f", student.cgpa),
-                    subtitle = "Semester ${student.semester}",
-                    icon = Icons.Outlined.School,
-                    accent = CobaltPrimary,
-                    accentBg = CobaltContainer,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    title = "Active Leaves",
-                    value = activeLeaveCount.toString(),
-                    subtitle = "${leaves.size} total requests",
-                    icon = Icons.Outlined.EventNote,
-                    accent = PendingAmber,
-                    accentBg = PendingAmberBg,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Assigned Mentor Card (Reflects HOD Mentor Reassignment Live!)
-        item {
-            CampusCard(
-                onClick = onOpenProfile,
-                modifier = Modifier.testTag("student_assigned_mentor_card")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Assigned Faculty Mentor",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CobaltPrimary
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Attendance",
+                        subtitle = "Sessions & subject %",
+                        icon = Icons.Outlined.FactCheck,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = if (activeSessions.isNotEmpty()) "OPEN" else "${overallAttendancePct.roundToInt()}%",
+                        badgeTone = if (activeSessions.isNotEmpty()) BadgeTone.EMERALD else BadgeTone.COBALT,
+                        onClick = onOpenAttendance,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_block_attendance")
                     )
-                    StatusBadge(label = "SYNCED LIVE", tone = BadgeTone.COBALT)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    InitialsAvatar(
-                        fullName = student.mentorName,
-                        size = 44.dp,
-                        bg = VerifiedEmeraldBg,
-                        fg = VerifiedEmerald
+                    FunctionBlockTile(
+                        title = "Presenty Calendar",
+                        subtitle = "Green · Red · Grey daily",
+                        icon = Icons.Outlined.CalendarMonth,
+                        accent = VerifiedEmerald,
+                        accentBg = VerifiedEmeraldBg,
+                        onClick = onOpenAttendanceCalendar,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_quick_calendar_btn")
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = student.mentorName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InkPrimary
-                        )
-                        Text(
-                            text = "${student.mentorDesignation} · ${student.mentorCabin}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
-                        )
-                    }
                 }
-                if (student.mentorNote.isNotBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        color = CobaltContainer.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Note: ${student.mentorNote}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkPrimary,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Study Material",
+                        subtitle = "Faculty notes & updates",
+                        icon = Icons.Outlined.MenuBook,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = "${studyMaterials.size} Notes",
+                        badgeTone = BadgeTone.COBALT,
+                        onClick = onOpenStudyMaterial,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_open_study_material_btn")
+                    )
+                    FunctionBlockTile(
+                        title = "Assignments",
+                        subtitle = "Subject tasks & upload",
+                        icon = Icons.Outlined.Assignment,
+                        accent = PendingAmber,
+                        accentBg = PendingAmberBg,
+                        badgeLabel = if (pendingAssignmentsCount > 0) "$pendingAssignmentsCount Due" else "All Done",
+                        badgeTone = if (pendingAssignmentsCount > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                        onClick = onOpenAssignments,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_open_assignments_btn")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Marks & Grades",
+                        subtitle = "Internal, external & GPA",
+                        icon = Icons.Outlined.School,
+                        accent = InfoIndigo,
+                        accentBg = InfoIndigoBg,
+                        badgeLabel = String.format(Locale.US, "%.2f", student.cgpa),
+                        badgeTone = BadgeTone.NEUTRAL,
+                        onClick = onOpenMarks,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_block_marks")
+                    )
+                    FunctionBlockTile(
+                        title = "Certificates",
+                        subtitle = "Upload & official PDFs",
+                        icon = Icons.Outlined.Description,
+                        accent = VerifiedEmerald,
+                        accentBg = VerifiedEmeraldBg,
+                        onClick = onOpenAcademics,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_quick_docs_btn")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Leave Requests",
+                        subtitle = "Apply & track status",
+                        icon = Icons.Outlined.EventNote,
+                        accent = PendingAmber,
+                        accentBg = PendingAmberBg,
+                        badgeLabel = if (activeLeaveCount > 0) "$activeLeaveCount Active" else null,
+                        badgeTone = BadgeTone.AMBER,
+                        onClick = onOpenLeave,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_quick_leave_btn")
+                    )
+                    FunctionBlockTile(
+                        title = "Profile & Alerts",
+                        subtitle = "Details & notifications",
+                        icon = Icons.Outlined.Person,
+                        accent = if (unreadCount > 0) AlertCrimson else CobaltPrimary,
+                        accentBg = if (unreadCount > 0) AlertCrimsonBg else CobaltContainer,
+                        badgeLabel = if (unreadCount > 0) "$unreadCount New" else null,
+                        badgeTone = BadgeTone.CRIMSON,
+                        onClick = onOpenProfile,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("student_block_profile")
+                    )
                 }
             }
         }
 
-        // Study Material & Updates Block (Notes + Faculty Updates visible to all students)
-        item {
-            CampusCard(
-                contentPadding = 16.dp,
-                borderColor = CobaltPrimary.copy(alpha = 0.35f),
-                modifier = Modifier.testTag("student_study_material_block")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        // Latest Study Material / Update Highlight (single crisp card)
+        val latestMaterial = studyMaterials.firstOrNull()
+        if (latestMaterial != null) {
+            item {
+                CampusCard(
+                    contentPadding = 14.dp,
+                    onClick = onOpenStudyMaterial,
+                    modifier = Modifier.testTag("student_study_material_block")
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(CobaltContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = CobaltPrimary)
-                        }
-                        Column {
-                            Text(
-                                text = "Study Material & Updates",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = InkPrimary
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StatusBadge(
+                                label = latestMaterial.category.uppercase(),
+                                tone = if (latestMaterial.category == StudyMaterialCategories.UPDATE) BadgeTone.AMBER else BadgeTone.COBALT
                             )
-                            Text(
-                                text = "${studyMaterials.size} faculty notes & updates available",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
-                            )
+                            if (latestMaterial.isUpdated) {
+                                StatusBadge(label = "UPDATED", tone = BadgeTone.EMERALD)
+                            }
                         }
+                        Text(latestMaterial.courseCode, style = MonoCodeStyle, color = CobaltPrimary)
                     }
-                    StatusBadge(label = "LIVE SYNC", tone = BadgeTone.COBALT)
+                    Spacer(Modifier.height(6.dp))
+                    Text(latestMaterial.title, style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+                    Text(
+                        text = "${latestMaterial.uploadedByName} · ${formatTimestamp(latestMaterial.updatedAt)}",
+                        style = MonoCodeStyle,
+                        color = InkMuted
+                    )
                 }
+            }
+        }
 
-                if (studyMaterials.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = HairlineOutline)
-                    Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        studyMaterials.take(2).forEach { mat ->
-                            Surface(
-                                color = CobaltContainer.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(10.dp),
-                                onClick = onOpenStudyMaterial,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            StatusBadge(
-                                                label = mat.category.uppercase(),
-                                                tone = if (mat.category == StudyMaterialCategories.UPDATE) BadgeTone.AMBER else BadgeTone.COBALT
-                                            )
-                                            if (mat.isUpdated) {
-                                                StatusBadge(label = "UPDATED", tone = BadgeTone.EMERALD)
-                                            }
-                                        }
-                                        Text(mat.courseCode, style = MonoCodeStyle, color = CobaltPrimary)
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(mat.title, style = MaterialTheme.typography.titleSmall, color = InkPrimary)
-                                    Text(
-                                        text = "${mat.uploadedByName} · ${formatTimestamp(mat.updatedAt)}",
-                                        style = MonoCodeStyle,
-                                        color = InkMuted
-                                    )
+        // Mentor Note (compact)
+        if (student.mentorNote.isNotBlank()) {
+            item {
+                CampusCard(
+                    contentPadding = 14.dp,
+                    onClick = onOpenProfile,
+                    modifier = Modifier.testTag("student_assigned_mentor_card")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Mentor Remark · ${student.mentorName}", style = MaterialTheme.typography.labelLarge, color = CobaltPrimary)
+                        StatusBadge(label = "SYNCED", tone = BadgeTone.COBALT)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(student.mentorNote, style = MaterialTheme.typography.bodySmall, color = InkPrimary)
+                }
+            }
+        }
+
+        // Compact Course Timetable Strip
+        if (courses.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Enrolled Courses",
+                    subtitle = "${courses.size} subjects · Sem ${student.semester}"
+                )
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(courses, key = { it.courseId }) { course ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = PureWhite,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, HairlineOutline),
+                            modifier = Modifier.width(210.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(course.code, style = MonoCodeStyle.copy(fontWeight = FontWeight.Bold), color = CobaltPrimary)
+                                    StatusBadge(label = "${course.credits} Cr", tone = BadgeTone.COBALT)
                                 }
+                                Spacer(Modifier.height(4.dp))
+                                Text(course.title, style = MaterialTheme.typography.titleSmall, color = InkPrimary, maxLines = 1)
+                                Spacer(Modifier.height(2.dp))
+                                Text("${course.dayOfWeek} · ${course.classroom}", style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 1)
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onOpenStudyMaterial,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("student_open_study_material_btn"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Study Material")
-                    }
-                    OutlinedButton(
-                        onClick = onOpenAssignments,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("student_open_assignments_btn"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.Assignment, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (pendingAssignmentsCount > 0) "Tasks ($pendingAssignmentsCount)" else "Assignments"
-                        )
-                    }
-                }
             }
         }
 
-        // Quick Actions
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onOpenAttendanceCalendar,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("student_quick_calendar_btn"),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = CobaltPrimary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("View Daily Attendance Calendar", color = CobaltPrimary)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenLeave,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("student_quick_leave_btn"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.EventNote, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Apply Leave")
-                    }
-                    OutlinedButton(
-                        onClick = onOpenAcademics,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("student_quick_docs_btn"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Certificates")
-                    }
-                }
-            }
-        }
-
-        // Weekly Timetable
-        item {
-            SectionHeader(
-                title = "Course Timetable",
-                subtitle = "${courses.size} enrolled courses"
-            )
-        }
-        items(courses, key = { it.courseId }) { course ->
-            CampusCard(contentPadding = 14.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${course.code} · ${course.title}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InkPrimary
-                        )
-                        Text(
-                            text = "${course.dayOfWeek} · ${course.timeSlot} · ${course.classroom}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
-                        )
-                    }
-                    StatusBadge(label = "${course.credits} Cr", tone = BadgeTone.COBALT)
-                }
-            }
-        }
-
-        // Recent Notifications preview
-        if (notifications.isNotEmpty()) {
-            item {
-                SectionHeader(
-                    title = "Recent Alerts",
-                    subtitle = if (unreadCount > 0) "$unreadCount unread" else "All caught up",
-                    actionLabel = "View All",
-                    onAction = onOpenProfile
-                )
-            }
-            items(notifications.take(2), key = { it.notificationId }) { item ->
-                CampusCard(contentPadding = 14.dp) {
-                    Text(item.title, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-                    Spacer(Modifier.height(2.dp))
-                    Text(item.message, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                }
-            }
-        }
-
-        item { Spacer(Modifier.height(12.dp)) }
+        item { Spacer(Modifier.height(10.dp)) }
     }
 }
 
@@ -1077,10 +1021,20 @@ fun StudentLeaveScreen(
 @Composable
 fun StudentProfileAndNotificationsScreen(
     student: StudentWithMentorDetails?,
+    overallAttendancePct: Double,
+    coursesCount: Int,
+    studyMaterialsCount: Int,
+    pendingAssignmentsCount: Int,
     extendedProfile: StudentExtendedProfileEntity?,
     markSheets: List<SemesterMarkSheetEntity>,
     profileCompletion: StudentProfileCompletion,
     notifications: List<NotificationEntity>,
+    onOpenStudyMaterial: () -> Unit,
+    onOpenAssignments: () -> Unit,
+    onOpenAttendanceCalendar: () -> Unit,
+    onOpenMarks: () -> Unit,
+    onOpenCertificates: () -> Unit,
+    onOpenLeave: () -> Unit,
     onSaveStudentDetails: (StudentDetailsDraft) -> Unit,
     onAddMarkSheet: (
         semesterNumber: Int,
@@ -1099,225 +1053,326 @@ fun StudentProfileAndNotificationsScreen(
     var showEditDetailsSheet by remember { mutableStateOf(false) }
     var showAddMarkSheetDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    val profileState = remember(
+        student,
+        extendedProfile,
+        overallAttendancePct,
+        coursesCount,
+        studyMaterialsCount,
+        pendingAssignmentsCount,
+        profileCompletion.percentage
     ) {
-        if (student != null) {
-            // Profile Completion Progress Bar — shown EXCLUSIVELY in the Profile section
-            item {
-                StudentProfileCompletionCard(
-                    completion = profileCompletion,
-                    onEditDetails = { showEditDetailsSheet = true }
+        if (student == null) {
+            UserProfileUiState.Loading
+        } else {
+            val badges = buildList {
+                add(RoleBadgeSpec("STUDENT", Icons.Outlined.School, BadgeTone.COBALT))
+                add(
+                    RoleBadgeSpec(
+                        label = student.academicStanding,
+                        icon = Icons.Outlined.Verified,
+                        tone = if (student.academicStanding == "Watchlist") BadgeTone.AMBER else BadgeTone.EMERALD
+                    )
                 )
-            }
-
-            // Personal & Academic Details Card
-            item {
-                CampusCard(contentPadding = 18.dp) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        InitialsAvatar(fullName = student.fullName, size = 56.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(student.fullName, style = MaterialTheme.typography.headlineSmall, color = InkPrimary)
-                            Text("${student.rollNumber} · ${student.loginId}", style = MonoCodeStyle, color = CobaltPrimary)
-                            Text(
-                                text = extendedProfile?.branch?.ifBlank { student.department } ?: student.department,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(color = HairlineOutline)
-                    Spacer(Modifier.height(12.dp))
-                    ProfileDetailRow("Date of Birth", extendedProfile?.dateOfBirth.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Email ID", student.email)
-                    ProfileDetailRow("Branch", extendedProfile?.branch.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Year", extendedProfile?.academicYear.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Blood Group", extendedProfile?.bloodGroup.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Semester / Section", "Semester ${student.semester} · Section ${student.section} (${student.batch})")
-                    ProfileDetailRow("Assigned Mentor", "${student.mentorName} (${student.mentorDesignation})")
-                    ProfileDetailRow("Mentor Cabin", student.mentorCabin)
-                    ProfileDetailRow("Mentor Contact", student.mentorEmail)
-                }
-            }
-
-            // Family & Contact Numbers Card
-            item {
-                CampusCard(contentPadding = 18.dp) {
-                    Text(
-                        text = "Family & Contact Numbers",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CobaltPrimary
+                add(
+                    RoleBadgeSpec(
+                        label = "Sem ${student.semester} · Sec ${student.section}",
+                        icon = Icons.Outlined.Badge,
+                        tone = BadgeTone.NEUTRAL
                     )
-                    Spacer(Modifier.height(10.dp))
-                    ProfileDetailRow("Student Contact", student.phone.ifBlank { "Not added" })
-                    ProfileDetailRow("Father's Name", extendedProfile?.fatherName.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Father's Contact", extendedProfile?.fatherPhone.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Mother's Name", extendedProfile?.motherName.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Mother's Contact", extendedProfile?.motherPhone.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("Guardian's Contact", extendedProfile?.guardianPhone.orEmpty().ifBlank { "Not added" })
+                )
+                if (profileCompletion.percentage == 100) {
+                    add(RoleBadgeSpec("Profile 100%", Icons.Outlined.CheckCircle, BadgeTone.EMERALD))
                 }
             }
+            val deptResources = listOf(
+                DepartmentResourceLink(
+                    id = "study_material",
+                    title = "Study Material",
+                    subtitle = "Faculty notes & updates",
+                    icon = Icons.Outlined.MenuBook,
+                    accent = CobaltPrimary,
+                    accentBg = CobaltContainer,
+                    badgeLabel = "$studyMaterialsCount",
+                    badgeTone = BadgeTone.COBALT,
+                    testTag = "profile_resource_study_material",
+                    onClick = onOpenStudyMaterial
+                ),
+                DepartmentResourceLink(
+                    id = "assignments",
+                    title = "Assignments",
+                    subtitle = "Subject tasks & status",
+                    icon = Icons.Outlined.Assignment,
+                    accent = if (pendingAssignmentsCount > 0) PendingAmber else VerifiedEmerald,
+                    accentBg = if (pendingAssignmentsCount > 0) PendingAmberBg else VerifiedEmeraldBg,
+                    badgeLabel = if (pendingAssignmentsCount > 0) "$pendingAssignmentsCount Due" else "All Done",
+                    badgeTone = if (pendingAssignmentsCount > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                    testTag = "profile_resource_assignments",
+                    onClick = onOpenAssignments
+                ),
+                DepartmentResourceLink(
+                    id = "presenty_calendar",
+                    title = "Presenty Calendar",
+                    subtitle = "Daily attendance log",
+                    icon = Icons.Outlined.CalendarMonth,
+                    accent = VerifiedEmerald,
+                    accentBg = VerifiedEmeraldBg,
+                    testTag = "profile_resource_calendar",
+                    onClick = onOpenAttendanceCalendar
+                ),
+                DepartmentResourceLink(
+                    id = "marks_grades",
+                    title = "Marks & Grades",
+                    subtitle = "Semester scorecard",
+                    icon = Icons.Outlined.School,
+                    accent = CobaltPrimary,
+                    accentBg = CobaltContainer,
+                    testTag = "profile_resource_marks",
+                    onClick = onOpenMarks
+                ),
+                DepartmentResourceLink(
+                    id = "certificates",
+                    title = "Certificates",
+                    subtitle = "Upload & verified docs",
+                    icon = Icons.Outlined.Description,
+                    accent = VerifiedEmerald,
+                    accentBg = VerifiedEmeraldBg,
+                    testTag = "profile_resource_certificates",
+                    onClick = onOpenCertificates
+                ),
+                DepartmentResourceLink(
+                    id = "leave_portal",
+                    title = "Leave Requests",
+                    subtitle = "Apply & approval flow",
+                    icon = Icons.Outlined.EventNote,
+                    accent = PendingAmber,
+                    accentBg = PendingAmberBg,
+                    testTag = "profile_resource_leave",
+                    onClick = onOpenLeave
+                )
+            )
+            UserProfileUiState.Student(
+                student = student,
+                branchLabel = extendedProfile?.branch?.ifBlank { student.department } ?: student.department,
+                overallAttendancePct = overallAttendancePct,
+                enrolledCoursesCount = coursesCount,
+                badges = badges,
+                departmentResources = deptResources
+            )
+        }
+    }
 
-            // Address Details Card
-            item {
-                CampusCard(contentPadding = 18.dp) {
-                    Text(
-                        text = "Address Details",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CobaltPrimary
+    UserProfileScreen(
+        state = profileState,
+        topSlot = {
+            if (student != null) {
+                // Profile Completion Progress Bar — shown EXCLUSIVELY in the Profile section
+                item {
+                    StudentProfileCompletionCard(
+                        completion = profileCompletion,
+                        onEditDetails = { showEditDetailsSheet = true }
                     )
-                    Spacer(Modifier.height(10.dp))
-                    ProfileMultilineDetail("Local Address", extendedProfile?.localAddress.orEmpty().ifBlank { "Not added" })
-                    Spacer(Modifier.height(8.dp))
-                    ProfileMultilineDetail("Permanent Address", extendedProfile?.permanentAddress.orEmpty().ifBlank { "Not added" })
                 }
             }
-
-            // Education Details Card
-            item {
-                CampusCard(contentPadding = 18.dp) {
-                    Text(
-                        text = "Education Details",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CobaltPrimary
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    ProfileDetailRow("10th Standard", extendedProfile?.educationTenth.orEmpty().ifBlank { "Not added" })
-                    ProfileDetailRow("12th / Diploma", extendedProfile?.educationTwelfth.orEmpty().ifBlank { "Not added" })
-                    if (!extendedProfile?.educationOther.isNullOrBlank()) {
-                        ProfileDetailRow("Additional", extendedProfile?.educationOther.orEmpty())
-                    }
-                }
-            }
-
-            // Semester-Wise Mark Sheets Card
-            item {
-                CampusCard(contentPadding = 18.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Semester-Wise Mark Sheets",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = CobaltPrimary
-                            )
-                            Text(
-                                text = "${markSheets.size} semester sheet(s) saved",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { showAddMarkSheetDialog = true },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.testTag("profile_add_marksheet_btn")
-                        ) {
-                            Text("+ Add Sheet")
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                    if (markSheets.isEmpty()) {
+        },
+        extraContent = {
+            if (student != null) {
+                // Personal & Academic Details Card
+                item {
+                    CampusCard(contentPadding = 18.dp) {
                         Text(
-                            text = "No semester mark sheets uploaded yet. Tap \"+ Add Sheet\" to store your semester-wise results.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
+                            text = "Personal & Academic Details",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CobaltPrimary
                         )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            markSheets.forEach { sheet ->
-                                SemesterMarkSheetRow(
-                                    sheet = sheet,
-                                    onOpen = {
-                                        if (sheet.localFilePath.isNotBlank()) {
-                                            CertificateFileStorage.openStoredFile(context, sheet.localFilePath, sheet.mimeType)
-                                                .onFailure { onNotify(it.message ?: "Unable to open mark sheet.") }
-                                        } else {
-                                            onNotify("No file attachment stored for Semester ${sheet.semesterNumber}.")
-                                        }
-                                    },
-                                    onDelete = { onDeleteMarkSheet(sheet.sheetId) }
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = HairlineOutline)
+                        Spacer(Modifier.height(10.dp))
+                        ProfileDetailRow("Date of Birth", extendedProfile?.dateOfBirth.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Email ID", student.email)
+                        ProfileDetailRow("Branch", extendedProfile?.branch.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Year", extendedProfile?.academicYear.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Blood Group", extendedProfile?.bloodGroup.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Semester / Section", "Semester ${student.semester} · Section ${student.section} (${student.batch})")
+                        ProfileDetailRow("Assigned Mentor", "${student.mentorName} (${student.mentorDesignation})")
+                        ProfileDetailRow("Mentor Cabin", student.mentorCabin)
+                        ProfileDetailRow("Mentor Contact", student.mentorEmail)
+                    }
+                }
+
+                // Family & Contact Numbers Card
+                item {
+                    CampusCard(contentPadding = 18.dp) {
+                        Text(
+                            text = "Family & Contact Numbers",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CobaltPrimary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ProfileDetailRow("Student Contact", student.phone.ifBlank { "Not added" })
+                        ProfileDetailRow("Father's Name", extendedProfile?.fatherName.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Father's Contact", extendedProfile?.fatherPhone.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Mother's Name", extendedProfile?.motherName.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Mother's Contact", extendedProfile?.motherPhone.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("Guardian's Contact", extendedProfile?.guardianPhone.orEmpty().ifBlank { "Not added" })
+                    }
+                }
+
+                // Address Details Card
+                item {
+                    CampusCard(contentPadding = 18.dp) {
+                        Text(
+                            text = "Address Details",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CobaltPrimary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ProfileMultilineDetail("Local Address", extendedProfile?.localAddress.orEmpty().ifBlank { "Not added" })
+                        Spacer(Modifier.height(8.dp))
+                        ProfileMultilineDetail("Permanent Address", extendedProfile?.permanentAddress.orEmpty().ifBlank { "Not added" })
+                    }
+                }
+
+                // Education Details Card
+                item {
+                    CampusCard(contentPadding = 18.dp) {
+                        Text(
+                            text = "Education Details",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CobaltPrimary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ProfileDetailRow("10th Standard", extendedProfile?.educationTenth.orEmpty().ifBlank { "Not added" })
+                        ProfileDetailRow("12th / Diploma", extendedProfile?.educationTwelfth.orEmpty().ifBlank { "Not added" })
+                        if (!extendedProfile?.educationOther.isNullOrBlank()) {
+                            ProfileDetailRow("Additional", extendedProfile?.educationOther.orEmpty())
+                        }
+                    }
+                }
+
+                // Semester-Wise Mark Sheets Card
+                item {
+                    CampusCard(contentPadding = 18.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Semester-Wise Mark Sheets",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = CobaltPrimary
                                 )
+                                Text(
+                                    text = "${markSheets.size} semester sheet(s) saved",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkMuted
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { showAddMarkSheetDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("profile_add_marksheet_btn")
+                            ) {
+                                Text("+ Add Sheet")
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        if (markSheets.isEmpty()) {
+                            Text(
+                                text = "No semester mark sheets uploaded yet. Tap \"+ Add Sheet\" to store your semester-wise results.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMuted
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                markSheets.forEach { sheet ->
+                                    SemesterMarkSheetRow(
+                                        sheet = sheet,
+                                        onOpen = {
+                                            if (sheet.localFilePath.isNotBlank()) {
+                                                CertificateFileStorage.openStoredFile(context, sheet.localFilePath, sheet.mimeType)
+                                                    .onFailure { onNotify(it.message ?: "Unable to open mark sheet.") }
+                                            } else {
+                                                onNotify("No file attachment stored for Semester ${sheet.semesterNumber}.")
+                                            }
+                                        },
+                                        onDelete = { onDeleteMarkSheet(sheet.sheetId) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        item {
-            SectionHeader(
-                title = "Notifications",
-                subtitle = "${notifications.count { !it.isRead }} unread",
-                actionLabel = if (notifications.any { !it.isRead }) "Mark Read" else null,
-                onAction = onMarkAllRead
-            )
-        }
-
-        if (notifications.isEmpty()) {
             item {
-                EmptyStateCard(
-                    icon = Icons.Outlined.Notifications,
-                    title = "No Notifications",
-                    message = "Mentor reassignments, leave decisions, and attendance confirmations will appear here."
+                SectionHeader(
+                    title = "Notifications",
+                    subtitle = "${notifications.count { !it.isRead }} unread",
+                    actionLabel = if (notifications.any { !it.isRead }) "Mark Read" else null,
+                    onAction = onMarkAllRead
                 )
             }
-        } else {
-            items(notifications, key = { it.notificationId }) { notif ->
-                CampusCard(
-                    contentPadding = 14.dp,
-                    borderColor = if (!notif.isRead) CobaltPrimary.copy(alpha = 0.45f) else HairlineOutline
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+
+            if (notifications.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Outlined.Notifications,
+                        title = "No Notifications",
+                        message = "Mentor reassignments, leave decisions, and attendance confirmations will appear here."
+                    )
+                }
+            } else {
+                items(notifications, key = { it.notificationId }) { notif ->
+                    CampusCard(
+                        contentPadding = 14.dp,
+                        borderColor = if (!notif.isRead) CobaltPrimary.copy(alpha = 0.45f) else HairlineOutline
                     ) {
-                        Text(
-                            text = notif.title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = if (!notif.isRead) FontWeight.Bold else FontWeight.SemiBold
-                            ),
-                            color = InkPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatusBadge(
-                            label = notif.category,
-                            tone = if (!notif.isRead) BadgeTone.COBALT else BadgeTone.NEUTRAL
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = notif.title,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = if (!notif.isRead) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = InkPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusBadge(
+                                label = notif.category,
+                                tone = if (!notif.isRead) BadgeTone.COBALT else BadgeTone.NEUTRAL
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(notif.message, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                        Spacer(Modifier.height(6.dp))
+                        Text(formatTimestamp(notif.createdAt), style = MonoCodeStyle, color = InkMuted)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(notif.message, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                    Spacer(Modifier.height(6.dp))
-                    Text(formatTimestamp(notif.createdAt), style = MonoCodeStyle, color = InkMuted)
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("student_sign_out_button"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = AlertCrimson)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sign Out", color = AlertCrimson)
                 }
             }
         }
-
-        item {
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("student_sign_out_button"),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = AlertCrimson)
-                Spacer(Modifier.width(8.dp))
-                Text("Sign Out", color = AlertCrimson)
-            }
-        }
-    }
+    )
 
     if (showEditDetailsSheet && student != null) {
         EditStudentDetailsSheet(

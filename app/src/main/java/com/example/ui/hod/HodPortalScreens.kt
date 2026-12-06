@@ -77,15 +77,23 @@ import com.example.data.model.LeaveStatuses
 import com.example.data.model.MentorSummary
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.UserAccountEntity
+import com.example.data.remote.NeonAuthApiStatus
+import com.example.data.remote.NeonSyncStatus
+import com.example.data.remote.S3StorageStatus
 import com.example.domain.PdfExportService
 import com.example.ui.academics.StudyMaterialEditorSheet
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
+import com.example.ui.components.CloudInfrastructureCard
+import com.example.ui.components.CollegeHeaderBanner
+import com.example.ui.components.CompactSummaryStrip
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FunctionBlockTile
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SummaryStatItem
 import com.example.ui.components.formatTimestamp
 import com.example.ui.components.leaveStatusLabelAndTone
 import com.example.ui.theme.AlertCrimson
@@ -105,6 +113,7 @@ import com.example.ui.theme.VerifiedEmeraldBg
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HodDashboardScreen(
     hod: UserAccountEntity,
@@ -136,9 +145,16 @@ fun HodDashboardScreen(
     onOpenMentors: () -> Unit,
     onOpenAnalytics: () -> Unit,
     onOpenLeaves: () -> Unit,
+    neonAuthStatus: NeonAuthApiStatus = NeonAuthApiStatus.NotConfigured,
+    neonStatus: NeonSyncStatus = NeonSyncStatus.NotConfigured,
+    s3Status: S3StorageStatus = S3StorageStatus.NotConfigured,
+    onVerifyNeonAuth: () -> Unit = {},
+    onSyncNeonNow: () -> Unit = {},
+    onTestS3Upload: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     var showPublishMaterialSheet by remember { mutableStateOf(false) }
+    var showMessagingSheet by remember { mutableStateOf(false) }
     var selectedAudience by remember { mutableStateOf("ALL") }
     var selectedSpecificStudentId by remember(students) { mutableStateOf(students.firstOrNull()?.studentId) }
     var selectedCategory by remember { mutableStateOf("UPDATE") }
@@ -155,8 +171,13 @@ fun HodDashboardScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            CollegeHeaderBanner()
+        }
+
+        // Minimalist Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -178,162 +199,253 @@ fun HodDashboardScreen(
             }
         }
 
-        // KPI 2x2 Grid
+        // Compact KPI Summary Strip
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricTile(
-                    title = "Dept Students",
-                    value = students.size.toString(),
-                    subtitle = "${mentors.size} faculty mentors",
-                    icon = Icons.Outlined.School,
-                    accent = CobaltPrimary,
-                    accentBg = CobaltContainer,
-                    modifier = Modifier.weight(1f)
+            CompactSummaryStrip(
+                items = listOf(
+                    SummaryStatItem("Students", students.size.toString(), CobaltPrimary),
+                    SummaryStatItem(
+                        "Avg Attendance",
+                        "${avgAttendance.roundToInt()}%",
+                        if (avgAttendance >= 75.0) VerifiedEmerald else AlertCrimson
+                    ),
+                    SummaryStatItem(
+                        "At-Risk <75%",
+                        atRiskStudents.size.toString(),
+                        if (atRiskStudents.isNotEmpty()) AlertCrimson else VerifiedEmerald
+                    )
                 )
-                MetricTile(
-                    title = "Avg Attendance",
-                    value = "${avgAttendance.roundToInt()}%",
-                    subtitle = "2FA GPS + QR verified",
-                    icon = Icons.Outlined.Analytics,
-                    accent = VerifiedEmerald,
-                    accentBg = VerifiedEmeraldBg,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricTile(
-                    title = "Final Approvals",
-                    value = pendingFinalLeaves.toString(),
-                    subtitle = "Mentor-verified leaves",
-                    icon = Icons.Outlined.EventNote,
-                    accent = PendingAmber,
-                    accentBg = PendingAmberBg,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    title = "Below 75% Risk",
-                    value = atRiskStudents.size.toString(),
-                    subtitle = "Needs mentor outreach",
-                    icon = Icons.Outlined.WarningAmber,
-                    accent = AlertCrimson,
-                    accentBg = AlertCrimsonBg,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Quick Actions Banner
-        item {
-            CampusCard(
-                containerColor = CobaltPrimary,
-                borderColor = CobaltPrimary,
-                onClick = onOpenStudents,
-                modifier = Modifier.testTag("hod_quick_edit_roster_card")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("LIVE ROSTER & MENTOR ASSIGNMENT", style = MaterialTheme.typography.labelSmall, color = PureWhite.copy(alpha = 0.85f))
-                        Spacer(Modifier.height(4.dp))
-                        Text("Edit Students & Reassign Mentors", style = MaterialTheme.typography.titleLarge, color = PureWhite)
-                        Text(
-                            "Changes propagate immediately to the Student portal, Mentor lists, and HOD Analytics.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PureWhite.copy(alpha = 0.85f)
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(PureWhite),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.Edit, contentDescription = null, tint = CobaltPrimary)
-                    }
-                }
-            }
-        }
-
-        // Live Mentor Load Distribution Snapshot
-        item {
-            SectionHeader(
-                title = "Mentor Allocation Snapshot",
-                subtitle = "Live mentee count per faculty mentor",
-                actionLabel = "Analytics",
-                onAction = onOpenAnalytics
             )
         }
-        items(mentors, key = { it.mentorId }) { m ->
-            val mentees = students.filter { it.mentorId == m.mentorId }
-            val mAvg = if (mentees.isEmpty()) 0.0 else mentees.map { attendanceByStudent[it.studentId] ?: 0.0 }.average()
-            CampusCard(contentPadding = 14.dp, onClick = onOpenMentors) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(m.fullName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-                        Text("${m.designation} · ${m.specialization}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+
+        // Clean 2-Column Department Functions Grid
+        item {
+            SectionHeader(
+                title = "Department Functions",
+                subtitle = "Tap any block to manage students, messaging & approvals"
+            )
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Messaging & Updates",
+                        subtitle = "Notify & broadcast students",
+                        icon = Icons.Outlined.Campaign,
+                        onClick = { showMessagingSheet = true },
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = "${broadcasts.size} Sent",
+                        badgeTone = BadgeTone.COBALT,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_messaging_section_card")
+                    )
+                    FunctionBlockTile(
+                        title = "Students & Mentors",
+                        subtitle = "Edit roster & reassign",
+                        icon = Icons.Outlined.Edit,
+                        onClick = onOpenStudents,
+                        accent = VerifiedEmerald,
+                        accentBg = VerifiedEmeraldBg,
+                        badgeLabel = "${students.size}",
+                        badgeTone = BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_quick_edit_roster_card")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Final Approvals",
+                        subtitle = "HOD leave sign-off",
+                        icon = Icons.Outlined.EventNote,
+                        onClick = onOpenLeaves,
+                        accent = if (pendingFinalLeaves > 0) PendingAmber else VerifiedEmerald,
+                        accentBg = if (pendingFinalLeaves > 0) PendingAmberBg else VerifiedEmeraldBg,
+                        badgeLabel = if (pendingFinalLeaves > 0) "$pendingFinalLeaves Pending" else "Clear",
+                        badgeTone = if (pendingFinalLeaves > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_dash_approvals_block")
+                    )
+                    FunctionBlockTile(
+                        title = "Analytics & PDF",
+                        subtitle = "Charts & dept report",
+                        icon = Icons.Outlined.Analytics,
+                        onClick = onOpenAnalytics,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_dash_analytics_block")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FunctionBlockTile(
+                        title = "Faculty Mentors",
+                        subtitle = "Workload & mentee lists",
+                        icon = Icons.Outlined.SupervisorAccount,
+                        onClick = onOpenMentors,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = "${mentors.size}",
+                        badgeTone = BadgeTone.COBALT,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_dash_mentors_block")
+                    )
+                    FunctionBlockTile(
+                        title = "Study Material",
+                        subtitle = "Publish notes & updates",
+                        icon = Icons.Outlined.MenuBook,
+                        onClick = { showPublishMaterialSheet = true },
+                        accent = VerifiedEmerald,
+                        accentBg = VerifiedEmeraldBg,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_publish_study_material_btn")
+                    )
+                }
+            }
+        }
+
+        // Cloud Database (Neon PostgreSQL + Auth/Data API) & S3 Object Storage Status
+        item {
+            CloudInfrastructureCard(
+                neonAuthStatus = neonAuthStatus,
+                neonStatus = neonStatus,
+                s3Status = s3Status,
+                onVerifyNeonAuth = onVerifyNeonAuth,
+                onSyncNeonNow = onSyncNeonNow,
+                onTestS3Upload = onTestS3Upload
+            )
+        }
+
+        // Compact At-Risk Attention Strip
+        if (atRiskStudents.isNotEmpty()) {
+            item {
+                CampusCard(
+                    containerColor = AlertCrimsonBg,
+                    borderColor = AlertCrimson.copy(alpha = 0.4f),
+                    contentPadding = 14.dp,
+                    onClick = {
+                        selectedAudience = "AT_RISK"
+                        alsoMirrorToUpdates = false
+                        showMessagingSheet = true
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        StatusBadge(label = "${mentees.size} Mentees", tone = BadgeTone.COBALT)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Avg ${mAvg.roundToInt()}%", style = MonoCodeStyle, color = InkMuted)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = AlertCrimson)
+                            Column {
+                                Text(
+                                    text = "${atRiskStudents.size} Student(s) Below 75% Attendance",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = AlertCrimson
+                                )
+                                Text(
+                                    text = "Tap to send a targeted attendance alert",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkPrimary
+                                )
+                            }
+                        }
+                        Text("Notify →", style = MaterialTheme.typography.labelMedium, color = AlertCrimson)
                     }
                 }
             }
         }
 
-        // HOD Messaging & Student Notifications Section
+        // Recent Sent Messages Preview
         item {
-            CampusCard(
-                contentPadding = 16.dp,
-                borderColor = CobaltPrimary.copy(alpha = 0.35f),
-                modifier = Modifier.testTag("hod_messaging_section_card")
+            SectionHeader(
+                title = "Recent Department Updates",
+                subtitle = "Delivered to student notifications",
+                actionLabel = "Compose",
+                onAction = { showMessagingSheet = true }
+            )
+        }
+        if (broadcasts.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Outlined.Campaign,
+                    title = "No Updates Sent Yet",
+                    message = "Tap Messaging & Updates above to notify students."
+                )
+            }
+        } else {
+            items(broadcasts.take(2), key = { it.broadcastId }) { b ->
+                CampusCard(contentPadding = 14.dp, onClick = { showMessagingSheet = true }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = b.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = InkPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        StatusBadge(label = b.category, tone = BadgeTone.COBALT)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(b.message, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${b.audienceLabel} · ${b.recipientCount} student(s) · ${formatTimestamp(b.sentAt)}",
+                        style = MonoCodeStyle,
+                        color = InkMuted
+                    )
+                }
+            }
+        }
+    }
+
+    if (showMessagingSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showMessagingSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PureWhite
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(CobaltContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.Campaign, contentDescription = null, tint = CobaltPrimary)
-                        }
-                        Column {
-                            Text("Messaging & Student Updates", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-                            Text(
-                                text = "Send instant notifications and department updates to students",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Messaging & Student Updates", style = MaterialTheme.typography.titleLarge, color = InkPrimary)
+                        Text(
+                            "Send instant notifications and department updates",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted
+                        )
                     }
                     StatusBadge(label = "BROADCAST", tone = BadgeTone.COBALT)
                 }
 
-                Spacer(Modifier.height(12.dp))
                 Text("Target Audience", style = MaterialTheme.typography.labelLarge, color = InkPrimary)
-                Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
@@ -371,7 +483,6 @@ fun HodDashboardScreen(
                 }
 
                 if (selectedAudience == "SINGLE" && students.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(students, key = { it.studentId }) { stu ->
                             FilterChip(
@@ -383,9 +494,7 @@ fun HodDashboardScreen(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
                 Text("Category", style = MaterialTheme.typography.labelLarge, color = InkPrimary)
-                Spacer(Modifier.height(4.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("UPDATE", "NOTICE", "ACADEMIC", "ATTENDANCE")) { cat ->
                         FilterChip(
@@ -396,7 +505,6 @@ fun HodDashboardScreen(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = messageTitle,
                     onValueChange = { messageTitle = it },
@@ -409,7 +517,6 @@ fun HodDashboardScreen(
                         .testTag("hod_msg_title_input")
                 )
 
-                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = messageBody,
                     onValueChange = { messageBody = it },
@@ -422,7 +529,6 @@ fun HodDashboardScreen(
                         .testTag("hod_msg_body_input")
                 )
 
-                Spacer(Modifier.height(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
@@ -439,7 +545,6 @@ fun HodDashboardScreen(
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
                 val resolvedTargets = when (selectedAudience) {
                     "ALL" -> students.map { it.studentId } to "All Department Students"
                     "AT_RISK" -> atRiskStudents.map { it.studentId } to "At-Risk Students (<75%)"
@@ -449,6 +554,7 @@ fun HodDashboardScreen(
                         else emptyList<String>() to "Selected Student"
                     }
                 }
+
                 Button(
                     onClick = {
                         onSendMessageToStudents(
@@ -461,6 +567,7 @@ fun HodDashboardScreen(
                         )
                         messageTitle = ""
                         messageBody = ""
+                        showMessagingSheet = false
                     },
                     enabled = messageTitle.isNotBlank() && messageBody.isNotBlank() && resolvedTargets.first.isNotEmpty(),
                     modifier = Modifier
@@ -473,78 +580,7 @@ fun HodDashboardScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Send Notification & Update (${resolvedTargets.first.size})")
                 }
-
-                if (broadcasts.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    HorizontalDivider(color = HairlineOutline)
-                    Spacer(Modifier.height(10.dp))
-                    Text("Recent Sent Messages", style = MaterialTheme.typography.labelLarge, color = InkPrimary)
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        broadcasts.take(3).forEach { b ->
-                            Surface(
-                                color = CoolAlabaster,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, HairlineOutline),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = b.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = InkPrimary,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        StatusBadge(label = b.category, tone = BadgeTone.COBALT)
-                                    }
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(b.message, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = "${b.audienceLabel} · ${b.recipientCount} student(s) · ${formatTimestamp(b.sentAt)}",
-                                        style = MonoCodeStyle,
-                                        color = InkMuted
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            OutlinedButton(
-                onClick = { showPublishMaterialSheet = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("hod_publish_study_material_btn"),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = CobaltPrimary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Upload Study Material / Department Update", color = CobaltPrimary)
-            }
-        }
-
-        if (pendingFinalLeaves > 0) {
-            item {
-                Button(
-                    onClick = onOpenLeaves,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Review $pendingFinalLeaves Final Leave Approval(s)")
-                }
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -1024,7 +1060,7 @@ fun HodAnalyticsAndReportsScreen(
                 StatusBadge(label = "REAL-TIME ANALYTICS", tone = BadgeTone.COBALT)
                 Spacer(Modifier.height(6.dp))
                 Text("Department Analytics", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-                Text("Updates live as HOD reassigns mentors, students check in via 2FA, or leaves are decided.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                Text("Updates live as HOD reassigns mentors, attendance is marked, or leaves are decided.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             }
         }
 
@@ -1041,7 +1077,7 @@ fun HodAnalyticsAndReportsScreen(
                         attendanceByStudentId = attendanceByStudent,
                         pendingLeavesCount = pendingLeaves
                     ).onSuccess { file ->
-                        PdfExportService.sharePdfFile(context, file, "Campus Bridge Department Report")
+                        PdfExportService.sharePdfFile(context, file, "Edu Bridge Department Report")
                         onNotify("Department PDF report generated.")
                     }.onFailure {
                         onNotify("Export failed: ${it.message}")
@@ -1072,7 +1108,7 @@ fun HodAnalyticsAndReportsScreen(
                 MetricTile(
                     title = "Dept Attendance",
                     value = "${avgAttendance.roundToInt()}%",
-                    subtitle = "${records.size} 2FA check-ins",
+                    subtitle = "${records.size} attendance records",
                     icon = Icons.Outlined.CheckCircle,
                     accent = VerifiedEmerald,
                     accentBg = VerifiedEmeraldBg,
@@ -1136,7 +1172,7 @@ fun HodAnalyticsAndReportsScreen(
         // Subject-wise Attendance Performance
         item {
             CampusCard(contentPadding = 16.dp) {
-                Text("Course-Wise 2FA Attendance", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
+                Text("Course-Wise Attendance", style = MaterialTheme.typography.titleMedium, color = InkPrimary)
                 Spacer(Modifier.height(12.dp))
                 courses.forEach { course ->
                     val heldSessions = sessions.count { it.courseId == course.courseId && !it.isActive }.coerceAtLeast(1)
