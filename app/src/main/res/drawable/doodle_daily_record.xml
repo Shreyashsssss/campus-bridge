@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft emerald backdrop -->
+    <path android:fillColor="#E6F7F0" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Gauge disk -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#CBD5E1" android:strokeWidth="4" android:pathData="M32,14 A18,18 0 1,0 32,50 A18,18 0 1,0 32,14 Z" />
+    <!-- Active progress arc -->
+    <path android:strokeColor="#059669" android:strokeWidth="4.2" android:strokeLineCap="round" android:pathData="M32,14 A18,18 0 1,1 14.5,36" />
+    <!-- Checkmark -->
+    <path
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,33 L29.5,38.5 L40.5,26.5" />
+    <!-- Sparkle -->
+    <path android:fillColor="#059669" android:pathData="M52,11 L53,13.5 L55.5,14.5 L53,15.5 L52,18 L51,15.5 L48.5,14.5 L51,13.5 Z" />
+</vector>

@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft crimson backdrop -->
+    <path android:fillColor="#FDEAEA" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Bell -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M32,14 C20,14 18,28 17,39 L13,45 H51 L47,39 C46,28 44,14 32,14 Z" />
+    <!-- Clapper -->
+    <path android:strokeColor="#DC2626" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M27,46 A5,5 0 0,0 37,46" />
+    <!-- Soundwaves -->
+    <path android:strokeColor="#DC2626" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M12,21 Q7,29 12,37" />
+    <path android:strokeColor="#DC2626" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M52,21 Q57,29 52,37" />
+    <!-- Alert dot -->
+    <path android:fillColor="#DC2626" android:pathData="M43,13 A4,4 0 1,0 43,21 A4,4 0 1,0 43,13 Z" />
+</vector>

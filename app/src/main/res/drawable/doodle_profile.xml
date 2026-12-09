@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft cobalt backdrop -->
+    <path android:fillColor="#EBF1FF" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Campus ID badge card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M19,14 H45 A4.5,4.5 0 0,1 49.5,18.5 V48.5 A4.5,4.5 0 0,1 45,53 H19 A4.5,4.5 0 0,1 14.5,48.5 V18.5 A4.5,4.5 0 0,1 19,14 Z" />
+    <!-- Lanyard slot -->
+    <path android:strokeColor="#2563EB" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M27,20 H37" />
+    <!-- Head & shoulders -->
+    <path
+        android:fillColor="#DBEAFE"
+        android:strokeColor="#2563EB"
+        android:strokeWidth="2.1"
+        android:pathData="M32,24 A6,6 0 1,0 32,36 A6,6 0 1,0 32,24 Z" />
+    <path
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M22,47 Q32,37 42,47" />
+    <!-- Alert dot -->
+    <path android:fillColor="#DC2626" android:pathData="M48,12 A4.5,4.5 0 1,0 48,21 A4.5,4.5 0 1,0 48,12 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M48,15 A1.5,1.5 0 1,0 48,18 A1.5,1.5 0 1,0 48,15 Z" />
+</vector>

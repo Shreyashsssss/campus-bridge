@@ -21,8 +21,10 @@ import com.example.data.model.MentorSummary
 import com.example.data.model.NotificationEntity
 import com.example.data.model.ParentProfileEntity
 import com.example.data.model.RemarkCategories
+import com.example.data.model.ScholarshipUpdateEntity
 import com.example.data.model.SemesterMarkSheetEntity
 import com.example.data.model.StudentExtendedProfileEntity
+import com.example.data.model.StudentFeeItemEntity
 import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.StudyMaterialCategories
@@ -99,6 +101,13 @@ class CampusRepository(private val dao: CampusDao) {
 
     fun observeStudentRemarks(studentId: String): Flow<List<StudentRemarkEntity>> =
         dao.observeStudentRemarks(studentId)
+
+    // Student & Parent Fees & Scholarship
+    fun observeStudentFeeItems(studentId: String): Flow<List<StudentFeeItemEntity>> =
+        dao.observeStudentFeeItems(studentId)
+
+    fun observeStudentScholarshipUpdates(studentId: String): Flow<List<ScholarshipUpdateEntity>> =
+        dao.observeStudentScholarshipUpdates(studentId)
 
     // Mentor data
     fun observeStudentsByMentor(mentorId: String): Flow<List<StudentWithMentorDetails>> =

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Comment
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SupervisorAccount
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Badge
@@ -84,6 +86,8 @@ import com.example.ui.auth.OtpVerificationScreen
 import com.example.ui.auth.RoleOnboardingScreen
 import com.example.ui.auth.UnifiedLoginScreen
 import com.example.ui.components.BadgeTone
+import com.example.ui.components.FunctionDoodle
+import com.example.ui.fees.FeesAndScholarshipScreen
 import com.example.ui.hod.HodAnalyticsAndReportsScreen
 import com.example.ui.hod.HodDashboardScreen
 import com.example.ui.hod.HodLeaveApprovalsScreen
@@ -130,6 +134,7 @@ private data class NavTab(
 fun CampusBridgeApp(viewModel: CampusViewModel = viewModel()) {
     val authStep by viewModel.authStep.collectAsStateWithLifecycle()
     val authError by viewModel.authError.collectAsStateWithLifecycle()
+    val isAuthenticating by viewModel.isAuthenticating.collectAsStateWithLifecycle()
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -155,6 +160,8 @@ fun CampusBridgeApp(viewModel: CampusViewModel = viewModel()) {
             UnifiedLoginScreen(
                 allAccounts = allAccounts,
                 errorMessage = authError,
+                isAuthenticating = isAuthenticating,
+                onClearError = viewModel::clearAuthError,
                 onSubmitLogin = viewModel::submitLogin
             )
         }
@@ -236,6 +243,7 @@ private fun RoleScopedPortalScaffold(
             UserRoles.PARENT -> listOf(
                 NavTab("parent_dashboard", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
                 NavTab("parent_calendar", "Presenty", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+                NavTab("parent_fees", "Fees", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
                 NavTab("parent_remarks", "Remarks", Icons.Filled.Comment, Icons.Outlined.Comment),
                 NavTab("parent_alerts", "Alerts", Icons.Filled.Notifications, Icons.Outlined.Notifications)
             )
@@ -259,6 +267,7 @@ private fun RoleScopedPortalScaffold(
     var selectedTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
     var studentAttendanceSubTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
     var studentAcademicsSubTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
+    var showStudentFees by rememberSaveable(user.id) { mutableStateOf(false) }
     var mentorAcademicsSubTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
     var mentorApprovalsSubTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
     var showMentorProfile by rememberSaveable(user.id) { mutableStateOf(false) }
@@ -272,6 +281,8 @@ private fun RoleScopedPortalScaffold(
     val studentSubjectAttendance by viewModel.studentSubjectAttendance.collectAsStateWithLifecycle()
     val studentLeaves by viewModel.studentLeaves.collectAsStateWithLifecycle()
     val studentRemarks by viewModel.studentRemarks.collectAsStateWithLifecycle()
+    val studentFeeItems by viewModel.studentFeeItems.collectAsStateWithLifecycle()
+    val studentScholarshipUpdates by viewModel.studentScholarshipUpdates.collectAsStateWithLifecycle()
     val studentCertificates by viewModel.studentCertificates.collectAsStateWithLifecycle()
     val studentUploadedCertificates by viewModel.studentUploadedCertificates.collectAsStateWithLifecycle()
     val studentExtendedProfile by viewModel.studentExtendedProfile.collectAsStateWithLifecycle()
@@ -298,9 +309,6 @@ private fun RoleScopedPortalScaffold(
     val activeSessions by viewModel.activeSessions.collectAsStateWithLifecycle()
     val allAttendanceRecords by viewModel.allAttendanceRecords.collectAsStateWithLifecycle()
     val attendanceByStudent by viewModel.attendancePercentByStudent.collectAsStateWithLifecycle()
-    val neonSyncStatus by viewModel.neonSyncStatus.collectAsStateWithLifecycle()
-    val neonAuthStatus by viewModel.neonAuthStatus.collectAsStateWithLifecycle()
-    val s3StorageStatus by viewModel.s3StorageStatus.collectAsStateWithLifecycle()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
@@ -321,6 +329,7 @@ private fun RoleScopedPortalScaffold(
                                 selected = selected,
                                 onClick = {
                                     showMentorProfile = false
+                                    showStudentFees = false
                                     selectedTab = idx
                                 },
                                 icon = {
@@ -357,6 +366,7 @@ private fun RoleScopedPortalScaffold(
                                 selected = selected,
                                 onClick = {
                                     showMentorProfile = false
+                                    showStudentFees = false
                                     selectedTab = idx
                                 },
                                 icon = {
@@ -393,94 +403,41 @@ private fun RoleScopedPortalScaffold(
                         when (user.role) {
                             UserRoles.STUDENT -> {
                                 val stuAttendancePct = attendanceByStudent[user.id] ?: 0.0
-                                when (safeTab) {
-                                    0 -> StudentDashboardScreen(
+                                if (showStudentFees) {
+                                    FeesAndScholarshipScreen(
                                         student = studentDetails,
-                                        overallAttendancePct = stuAttendancePct,
-                                        courses = departmentCourses,
-                                        activeSessions = activeSessions,
-                                        leaves = studentLeaves,
-                                        studyMaterials = departmentStudyMaterials,
-                                        assignments = departmentAssignments,
-                                        submissions = studentAssignmentSubmissions,
-                                        notifications = notifications,
-                                        onOpenAttendance = {
-                                            studentAttendanceSubTab = 0
-                                            selectedTab = 1
-                                        },
-                                        onOpenAttendanceCalendar = {
-                                            studentAttendanceSubTab = 1
-                                            selectedTab = 1
-                                        },
-                                        onOpenLeave = { selectedTab = 3 },
-                                        onOpenMarks = {
-                                            studentAcademicsSubTab = 0
-                                            selectedTab = 2
-                                        },
-                                        onOpenStudyMaterial = {
-                                            studentAcademicsSubTab = 1
-                                            selectedTab = 2
-                                        },
-                                        onOpenAssignments = {
-                                            studentAcademicsSubTab = 2
-                                            selectedTab = 2
-                                        },
-                                        onOpenAcademics = {
-                                            studentAcademicsSubTab = 3
-                                            selectedTab = 2
-                                        },
-                                        onOpenProfile = { selectedTab = 4 }
+                                        feeItems = studentFeeItems,
+                                        scholarships = studentScholarshipUpdates,
+                                        isParentView = false,
+                                        onBack = { showStudentFees = false }
                                     )
-                                    1 -> StudentAttendanceScreen(
-                                        selectedSubTab = studentAttendanceSubTab,
-                                        onSubTabSelected = { studentAttendanceSubTab = it },
-                                        activeSessions = activeSessions,
-                                        allSessions = allSessions,
-                                        courses = departmentCourses,
-                                        studentLeaves = studentLeaves,
-                                        subjectSummaries = studentSubjectAttendance,
-                                        attendanceHistory = studentAttendanceRecords,
-                                        onMarkPresent = viewModel::checkInStudentToSession
-                                    )
-                                    2 -> StudentAcademicsAndDocsScreen(
-                                        selectedSegment = studentAcademicsSubTab,
-                                        onSegmentSelected = { studentAcademicsSubTab = it },
-                                        student = studentDetails,
-                                        overallAttendancePct = stuAttendancePct,
-                                        courses = departmentCourses,
-                                        marks = studentMarks,
-                                        studyMaterials = departmentStudyMaterials,
-                                        assignments = departmentAssignments,
-                                        submissions = studentAssignmentSubmissions,
-                                        certificates = studentCertificates,
-                                        uploadedCertificates = studentUploadedCertificates,
-                                        onSubmitAssignment = viewModel::submitAssignmentAsStudent,
-                                        onUploadCertificate = viewModel::uploadStudentCertificate,
-                                        onNotify = viewModel::showBanner
-                                    )
-                                    3 -> StudentLeaveScreen(
-                                        leaves = studentLeaves,
-                                        assignedMentorName = studentDetails?.mentorName ?: "Assigned Mentor",
-                                        onSubmitLeave = viewModel::submitStudentLeave
-                                    )
-                                    4 -> {
-                                        val submittedIds = remember(studentAssignmentSubmissions) {
-                                            studentAssignmentSubmissions.map { it.assignmentId }.toSet()
-                                        }
-                                        val stuSem = studentDetails?.semester
-                                        val pendingAssigns = if (stuSem == null) 0 else {
-                                            departmentAssignments.count { it.semester == stuSem && it.assignmentId !in submittedIds }
-                                        }
-                                        StudentProfileAndNotificationsScreen(
+                                } else {
+                                    when (safeTab) {
+                                        0 -> StudentDashboardScreen(
                                             student = studentDetails,
                                             overallAttendancePct = stuAttendancePct,
-                                            coursesCount = departmentCourses.size,
-                                            studyMaterialsCount = departmentStudyMaterials.size,
-                                            pendingAssignmentsCount = pendingAssigns,
-                                            extendedProfile = studentExtendedProfile,
-                                            markSheets = studentSemesterMarkSheets,
-                                            profileCompletion = studentProfileCompletion,
+                                            courses = departmentCourses,
+                                            activeSessions = activeSessions,
+                                            leaves = studentLeaves,
+                                            studyMaterials = departmentStudyMaterials,
+                                            assignments = departmentAssignments,
+                                            submissions = studentAssignmentSubmissions,
                                             notifications = notifications,
+                                            feeItems = studentFeeItems,
+                                            scholarships = studentScholarshipUpdates,
+                                            onOpenAttendance = {
+                                                studentAttendanceSubTab = 0
+                                                selectedTab = 1
+                                            },
+                                            onOpenAttendanceCalendar = {
+                                                studentAttendanceSubTab = 1
+                                                selectedTab = 1
+                                            },
+                                            onOpenLeave = { selectedTab = 3 },
+                                            onOpenMarks = {
+                                                studentAcademicsSubTab = 0
+                                                selectedTab = 2
+                                            },
                                             onOpenStudyMaterial = {
                                                 studentAcademicsSubTab = 1
                                                 selectedTab = 2
@@ -489,47 +446,114 @@ private fun RoleScopedPortalScaffold(
                                                 studentAcademicsSubTab = 2
                                                 selectedTab = 2
                                             },
-                                            onOpenAttendanceCalendar = {
-                                                studentAttendanceSubTab = 1
-                                                selectedTab = 1
-                                            },
-                                            onOpenMarks = {
-                                                studentAcademicsSubTab = 0
-                                                selectedTab = 2
-                                            },
-                                            onOpenCertificates = {
+                                            onOpenAcademics = {
                                                 studentAcademicsSubTab = 3
                                                 selectedTab = 2
                                             },
-                                            onOpenLeave = { selectedTab = 3 },
-                                            onSaveStudentDetails = { draft ->
-                                                viewModel.saveStudentExtendedDetails(
-                                                    fullName = draft.fullName,
-                                                    email = draft.email,
-                                                    studentPhone = draft.studentPhone,
-                                                    dateOfBirth = draft.dateOfBirth,
-                                                    branch = draft.branch,
-                                                    academicYear = draft.academicYear,
-                                                    bloodGroup = draft.bloodGroup,
-                                                    fatherName = draft.fatherName,
-                                                    motherName = draft.motherName,
-                                                    localAddress = draft.localAddress,
-                                                    permanentAddress = draft.permanentAddress,
-                                                    fatherPhone = draft.fatherPhone,
-                                                    motherPhone = draft.motherPhone,
-                                                    guardianPhone = draft.guardianPhone,
-                                                    educationTenth = draft.educationTenth,
-                                                    educationTwelfth = draft.educationTwelfth,
-                                                    educationOther = draft.educationOther,
-                                                    finishLoginFlow = false
-                                                )
-                                            },
-                                            onAddMarkSheet = viewModel::addSemesterMarkSheet,
-                                            onDeleteMarkSheet = viewModel::deleteSemesterMarkSheet,
-                                            onNotify = viewModel::showBanner,
-                                            onMarkAllRead = viewModel::markNotificationsRead,
-                                            onSignOut = viewModel::signOut
+                                            onOpenFees = { showStudentFees = true },
+                                            onOpenProfile = { selectedTab = 4 }
                                         )
+                                        1 -> StudentAttendanceScreen(
+                                            selectedSubTab = studentAttendanceSubTab,
+                                            onSubTabSelected = { studentAttendanceSubTab = it },
+                                            activeSessions = activeSessions,
+                                            allSessions = allSessions,
+                                            courses = departmentCourses,
+                                            studentLeaves = studentLeaves,
+                                            subjectSummaries = studentSubjectAttendance,
+                                            attendanceHistory = studentAttendanceRecords,
+                                            onMarkPresent = viewModel::checkInStudentToSession
+                                        )
+                                        2 -> StudentAcademicsAndDocsScreen(
+                                            selectedSegment = studentAcademicsSubTab,
+                                            onSegmentSelected = { studentAcademicsSubTab = it },
+                                            student = studentDetails,
+                                            overallAttendancePct = stuAttendancePct,
+                                            courses = departmentCourses,
+                                            marks = studentMarks,
+                                            studyMaterials = departmentStudyMaterials,
+                                            assignments = departmentAssignments,
+                                            submissions = studentAssignmentSubmissions,
+                                            certificates = studentCertificates,
+                                            uploadedCertificates = studentUploadedCertificates,
+                                            onSubmitAssignment = viewModel::submitAssignmentAsStudent,
+                                            onUploadCertificate = viewModel::uploadStudentCertificate,
+                                            onNotify = viewModel::showBanner
+                                        )
+                                        3 -> StudentLeaveScreen(
+                                            leaves = studentLeaves,
+                                            assignedMentorName = studentDetails?.mentorName ?: "Assigned Mentor",
+                                            onSubmitLeave = viewModel::submitStudentLeave
+                                        )
+                                        4 -> {
+                                            val submittedIds = remember(studentAssignmentSubmissions) {
+                                                studentAssignmentSubmissions.map { it.assignmentId }.toSet()
+                                            }
+                                            val stuSem = studentDetails?.semester
+                                            val pendingAssigns = if (stuSem == null) 0 else {
+                                                departmentAssignments.count { it.semester == stuSem && it.assignmentId !in submittedIds }
+                                            }
+                                            StudentProfileAndNotificationsScreen(
+                                                student = studentDetails,
+                                                overallAttendancePct = stuAttendancePct,
+                                                coursesCount = departmentCourses.size,
+                                                studyMaterialsCount = departmentStudyMaterials.size,
+                                                pendingAssignmentsCount = pendingAssigns,
+                                                extendedProfile = studentExtendedProfile,
+                                                markSheets = studentSemesterMarkSheets,
+                                                profileCompletion = studentProfileCompletion,
+                                                notifications = notifications,
+                                                onOpenStudyMaterial = {
+                                                    studentAcademicsSubTab = 1
+                                                    selectedTab = 2
+                                                },
+                                                onOpenAssignments = {
+                                                    studentAcademicsSubTab = 2
+                                                    selectedTab = 2
+                                                },
+                                                onOpenAttendanceCalendar = {
+                                                    studentAttendanceSubTab = 1
+                                                    selectedTab = 1
+                                                },
+                                                onOpenMarks = {
+                                                    studentAcademicsSubTab = 0
+                                                    selectedTab = 2
+                                                },
+                                                onOpenCertificates = {
+                                                    studentAcademicsSubTab = 3
+                                                    selectedTab = 2
+                                                },
+                                                onOpenLeave = { selectedTab = 3 },
+                                                onOpenFees = { showStudentFees = true },
+                                                onSaveStudentDetails = { draft ->
+                                                    viewModel.saveStudentExtendedDetails(
+                                                        fullName = draft.fullName,
+                                                        email = draft.email,
+                                                        studentPhone = draft.studentPhone,
+                                                        dateOfBirth = draft.dateOfBirth,
+                                                        branch = draft.branch,
+                                                        academicYear = draft.academicYear,
+                                                        bloodGroup = draft.bloodGroup,
+                                                        fatherName = draft.fatherName,
+                                                        motherName = draft.motherName,
+                                                        localAddress = draft.localAddress,
+                                                        permanentAddress = draft.permanentAddress,
+                                                        fatherPhone = draft.fatherPhone,
+                                                        motherPhone = draft.motherPhone,
+                                                        guardianPhone = draft.guardianPhone,
+                                                        educationTenth = draft.educationTenth,
+                                                        educationTwelfth = draft.educationTwelfth,
+                                                        educationOther = draft.educationOther,
+                                                        finishLoginFlow = false
+                                                    )
+                                                },
+                                                onAddMarkSheet = viewModel::addSemesterMarkSheet,
+                                                onDeleteMarkSheet = viewModel::deleteSemesterMarkSheet,
+                                                onNotify = viewModel::showBanner,
+                                                onMarkAllRead = viewModel::markNotificationsRead,
+                                                onSignOut = viewModel::signOut
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -547,9 +571,12 @@ private fun RoleScopedPortalScaffold(
                                         courses = departmentCourses,
                                         remarks = studentRemarks,
                                         notifications = notifications,
+                                        feeItems = studentFeeItems,
+                                        scholarships = studentScholarshipUpdates,
                                         onOpenCalendar = { selectedTab = 1 },
-                                        onOpenRemarks = { selectedTab = 2 },
-                                        onOpenAlerts = { selectedTab = 3 },
+                                        onOpenFees = { selectedTab = 2 },
+                                        onOpenRemarks = { selectedTab = 3 },
+                                        onOpenAlerts = { selectedTab = 4 },
                                         onSignOut = viewModel::signOut
                                     )
                                     1 -> ParentPresentyCalendarScreen(
@@ -559,11 +586,17 @@ private fun RoleScopedPortalScaffold(
                                         childLeaves = studentLeaves,
                                         courses = departmentCourses
                                     )
-                                    2 -> ParentRemarksScreen(
+                                    2 -> FeesAndScholarshipScreen(
+                                        student = studentDetails,
+                                        feeItems = studentFeeItems,
+                                        scholarships = studentScholarshipUpdates,
+                                        isParentView = true
+                                    )
+                                    3 -> ParentRemarksScreen(
                                         child = studentDetails,
                                         remarks = studentRemarks
                                     )
-                                    3 -> ParentNotificationsScreen(
+                                    4 -> ParentNotificationsScreen(
                                         parent = user,
                                         notifications = notifications,
                                         onMarkAllRead = viewModel::markNotificationsRead,
@@ -620,8 +653,7 @@ private fun RoleScopedPortalScaffold(
                                             DepartmentResourceLink(
                                                 id = "mentor_upload_notes",
                                                 title = "Upload Notes",
-                                                subtitle = "Study material & updates",
-                                                icon = Icons.Outlined.UploadFile,
+                                                doodle = FunctionDoodle.UPLOAD_NOTES,
                                                 accent = VerifiedEmerald,
                                                 accentBg = VerifiedEmeraldBg,
                                                 badgeLabel = "${departmentStudyMaterials.size}",
@@ -636,8 +668,7 @@ private fun RoleScopedPortalScaffold(
                                             DepartmentResourceLink(
                                                 id = "mentor_create_assignment",
                                                 title = "Create Assignment",
-                                                subtitle = "Assign subject tasks",
-                                                icon = Icons.Outlined.Assignment,
+                                                doodle = FunctionDoodle.CREATE_ASSIGNMENT,
                                                 accent = CobaltPrimary,
                                                 accentBg = CobaltContainer,
                                                 badgeLabel = "${departmentAssignments.size}",
@@ -652,8 +683,7 @@ private fun RoleScopedPortalScaffold(
                                             DepartmentResourceLink(
                                                 id = "mentor_track_assignments",
                                                 title = "Track Assignments",
-                                                subtitle = "Submitted & pending",
-                                                icon = Icons.Outlined.FactCheck,
+                                                doodle = FunctionDoodle.TRACK_ASSIGNMENTS,
                                                 accent = PendingAmber,
                                                 accentBg = PendingAmberBg,
                                                 testTag = "mentor_profile_res_track",
@@ -666,8 +696,7 @@ private fun RoleScopedPortalScaffold(
                                             DepartmentResourceLink(
                                                 id = "mentor_class_attendance",
                                                 title = "Class Attendance",
-                                                subtitle = "Mark student roll call",
-                                                icon = Icons.Outlined.FactCheck,
+                                                doodle = FunctionDoodle.CLASS_ATTENDANCE,
                                                 accent = CobaltPrimary,
                                                 accentBg = CobaltContainer,
                                                 badgeLabel = if (myActiveSession) "OPEN" else null,
@@ -681,8 +710,7 @@ private fun RoleScopedPortalScaffold(
                                             DepartmentResourceLink(
                                                 id = "mentor_mentees",
                                                 title = "Assigned Mentees",
-                                                subtitle = "Remarks & absence alerts",
-                                                icon = Icons.Outlined.Groups,
+                                                doodle = FunctionDoodle.STUDENTS_ROSTER,
                                                 accent = CobaltPrimary,
                                                 accentBg = CobaltContainer,
                                                 badgeLabel = "${mentorStudents.size}",
@@ -695,9 +723,8 @@ private fun RoleScopedPortalScaffold(
                                             ),
                                             DepartmentResourceLink(
                                                 id = "mentor_approvals",
-                                                title = "Approvals",
-                                                subtitle = "Leaves & certificates",
-                                                icon = Icons.Outlined.EventNote,
+                                                title = "Leave Approval",
+                                                doodle = FunctionDoodle.LEAVE_APPROVAL,
                                                 accent = if (totalPendingApprovals > 0) PendingAmber else VerifiedEmerald,
                                                 accentBg = if (totalPendingApprovals > 0) PendingAmberBg else VerifiedEmeraldBg,
                                                 badgeLabel = if (totalPendingApprovals > 0) "$totalPendingApprovals Pending" else "Clear",
@@ -818,12 +845,6 @@ private fun RoleScopedPortalScaffold(
                                         onOpenMentors = { selectedTab = 2 },
                                         onOpenAnalytics = { selectedTab = 3 },
                                         onOpenLeaves = { selectedTab = 4 },
-                                        neonAuthStatus = neonAuthStatus,
-                                        neonStatus = neonSyncStatus,
-                                        s3Status = s3StorageStatus,
-                                        onVerifyNeonAuth = viewModel::verifyNeonAuthAndDataApi,
-                                        onSyncNeonNow = viewModel::syncWithNeonNow,
-                                        onTestS3Upload = viewModel::testS3StorageUpload,
                                         onSignOut = viewModel::signOut
                                     )
                                     1 -> HodStudentsEditorScreen(

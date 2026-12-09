@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft amber backdrop -->
+    <path android:fillColor="#FEF3DC" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Leave application document -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M16,12 H39 A3.5,3.5 0 0,1 42.5,15.5 V47.5 A3.5,3.5 0 0,1 39,51 H16 A3.5,3.5 0 0,1 12.5,47.5 V15.5 A3.5,3.5 0 0,1 16,12 Z" />
+    <path android:fillColor="#FDE68A" android:pathData="M17,17 H34 V22 H17 Z" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M17,28 H36" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M17,35 H31" />
+    <!-- Signature stroke -->
+    <path android:strokeColor="#D97706" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M17,44 Q22,39 26,44 T34,42" />
+    <!-- Approval seal stamp -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#059669"
+        android:strokeWidth="2.4"
+        android:pathData="M44,32 A11,11 0 1,0 44,54 A11,11 0 1,0 44,32 Z" />
+    <path android:fillColor="#D1FAE5" android:pathData="M44,35 A8,8 0 1,0 44,51 A8,8 0 1,0 44,35 Z" />
+    <path
+        android:strokeColor="#059669"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M39.5,43 L42.5,46 L49,39.5" />
+    <!-- Sparkle -->
+    <path android:fillColor="#D97706" android:pathData="M51,11 L52,13.5 L54.5,14.5 L52,15.5 L51,18 L50,15.5 L47.5,14.5 L50,13.5 Z" />
+</vector>

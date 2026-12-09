@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft emerald backdrop -->
+    <path android:fillColor="#E6F7F0" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Cloud -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M18,43 C10,43 10,29 19,29 C20,16 42,15 44,27 C54,27 55,43 46,43 Z" />
+    <!-- Upward arrow -->
+    <path android:strokeColor="#059669" android:strokeWidth="2.6" android:strokeLineCap="round" android:pathData="M32,52 V30" />
+    <path android:strokeColor="#059669" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M24,37 L32,29 L40,37" />
+    <!-- Sparkle -->
+    <path android:fillColor="#059669" android:pathData="M51,12 L52,14.5 L54.5,15.5 L52,16.5 L51,19 L50,16.5 L47.5,15.5 L50,14.5 Z" />
+</vector>

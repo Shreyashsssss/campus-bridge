@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft indigo backdrop -->
+    <path android:fillColor="#EEF2FF" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Cap skull base -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M18,30 V43 Q32,51 46,43 V30" />
+    <!-- Mortarboard top diamond -->
+    <path
+        android:fillColor="#E0E7FF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M32,14 L54,26 L32,37 L10,26 Z" />
+    <!-- Tassel -->
+    <path android:strokeColor="#4F46E5" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M52,27 V43" />
+    <path android:fillColor="#4F46E5" android:pathData="M52,42 A3.5,3.5 0 1,0 52,49 A3.5,3.5 0 1,0 52,42 Z" />
+    <!-- Sparkle -->
+    <path android:fillColor="#4F46E5" android:pathData="M14,12 L15,14.5 L17.5,15.5 L15,16.5 L14,19 L13,16.5 L10.5,15.5 L13,14.5 Z" />
+</vector>

@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft emerald-cobalt backdrop -->
+    <path
+        android:fillColor="#EBF5F0"
+        android:pathData="M32,7 A25,25 0 1,0 32,57 A25,25 0 1,0 32,7 Z" />
+    <!-- Receipt / Fee Slip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.1"
+        android:strokeLineJoin="round"
+        android:pathData="M15,14 H41 V49 L36,45.5 L31,49 L26,45.5 L21,49 L15,45.5 Z" />
+    <!-- Header accent strip on receipt -->
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M17.5,16.5 H38.5 V23 H17.5 Z" />
+    <!-- Rupee / ledger lines -->
+    <path
+        android:strokeColor="#2563EB"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:pathData="M21,28 H34 M21,34 H31 M21,40 H28" />
+    <!-- Coin / Scholarship badge -->
+    <path
+        android:fillColor="#FEF3C7"
+        android:strokeColor="#D97706"
+        android:strokeWidth="2.2"
+        android:pathData="M45,28 A11,11 0 1,0 45,50 A11,11 0 1,0 45,28 Z" />
+    <!-- Checkmark / Rupee sparkle inside coin -->
+    <path
+        android:strokeColor="#059669"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40.5,39.2 L43.6,42.3 L50,35.6" />
+    <!-- Top sparkle -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M51,14 L52.2,16.8 L55,18 L52.2,19.2 L51,22 L49.8,19.2 L47,18 L49.8,16.8 Z" />
+</vector>

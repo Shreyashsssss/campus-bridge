@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import android.util.Xml
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -7,7 +8,9 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
+import java.io.StringReader
 import java.net.InetAddress
 import java.net.URI
 import java.net.URLEncoder
@@ -31,6 +34,8 @@ sealed interface S3StorageStatus {
         val uploadedCount: Int,
         val lastObjectKey: String? = null,
         val lastPresignedUrl: String? = null,
+        val listedObjectKeys: List<String> = emptyList(),
+        val verifiedReadBackText: String? = null,
         val lastUpdatedAtMs: Long? = null
     ) : S3StorageStatus
     data class Error(val message: String) : S3StorageStatus
@@ -54,27 +59,36 @@ data class S3UploadResult(
     val uploadedBytes: Int
 )
 
+data class S3RoundTripVerification(
+    val bucket: String,
+    val objectKey: String,
+    val uploadedBytes: Int,
+    val listedKeys: List<String>,
+    val readBackContent: String,
+    val presignedGetUrl: String
+)
+
 /**
- * Native Android Kotlin client for S3-compatible object storage (AWS S3, Cloudflare R2,
- * Supabase S3, Tigris, MinIO, etc.) using AWS Signature Version 4 (SigV4) with
- * `forcePathStyle = true` (`https://<endpoint>/<bucket>/<key>`).
+ * Native Android Kotlin client for Neon Object Storage and S3-compatible buckets
+ * using AWS Signature Version 4 (SigV4) with `forcePathStyle = true`
+ * (`https://<endpoint>/<bucket>/<key>`).
  *
- * Mirrors the standard S3 PutObject + GetObject presigned URL (3600s) workflow without
- * requiring Node.js or heavy Java SE SDK dependencies.
+ * Supports PutObject, ListObjectsV2, GetObject (read-back), and 1-hour presigned GET URLs
+ * without requiring Node.js or heavy Java SE SDK dependencies.
  *
  * Security design:
  * - Reads credentials exclusively from `BuildConfig` (injected via AI Studio Secrets).
- * - Enforces `https://` scheme and blocks loopback/private network endpoints.
+ * - Enforces `https://` scheme and blocks loopback/private/link-local endpoints.
  * - Sanitizes object keys to prevent path traversal (`..`).
  * - Disables HTTP redirects so SigV4 authorization headers are never forwarded.
- * - Never logs access keys, secret keys, or presigned URLs.
+ * - Never logs or returns access keys, secret keys, or raw credential headers.
  */
 class S3StorageClient(
-    rawEndpoint: String = BuildConfig.S3_ENDPOINT,
-    rawRegion: String = BuildConfig.S3_REGION,
+    rawEndpoint: String = BuildConfig.AWS_ENDPOINT_URL_S3,
+    rawRegion: String = BuildConfig.AWS_REGION,
     rawBucket: String = BuildConfig.S3_BUCKET,
-    rawAccessKeyId: String = BuildConfig.S3_ACCESS_KEY_ID,
-    rawSecretAccessKey: String = BuildConfig.S3_SECRET_ACCESS_KEY
+    rawAccessKeyId: String = BuildConfig.AWS_ACCESS_KEY_ID,
+    rawSecretAccessKey: String = BuildConfig.AWS_SECRET_ACCESS_KEY
 ) {
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -94,7 +108,7 @@ class S3StorageClient(
 
     fun isConfigured(): Boolean = config != null
 
-    fun bucketName(): String = config?.bucket ?: "assets"
+    fun bucketName(): String = config?.bucket ?: DEFAULT_BUCKET
 
     fun endpointHost(): String? = config?.endpointHost
 
@@ -110,10 +124,10 @@ class S3StorageClient(
     ): Result<S3UploadResult> = withContext(Dispatchers.IO) {
         val cfg = config
             ?: return@withContext Result.failure(
-                IllegalStateException("S3 credentials are not configured in AI Studio Secrets.")
+                IllegalStateException("Neon Object Storage credentials are not configured in AI Studio Secrets.")
             )
         val safeKey = sanitizeObjectKey(key)
-            ?: return@withContext Result.failure(IllegalArgumentException("Invalid S3 object key."))
+            ?: return@withContext Result.failure(IllegalArgumentException("Invalid object key."))
         val safeExpiry = presignExpiresSeconds.coerceIn(60L, 604_800L)
 
         runCatching {
@@ -122,7 +136,6 @@ class S3StorageClient(
             val dateStamp = formatDateStamp(now)
             val payloadHash = sha256Hex(bytes)
 
-            // forcePathStyle = true -> /<bucket>/<key>
             val canonicalUri = buildPathStyleCanonicalUri(cfg.bucket, safeKey)
             val canonicalHeaders = StringBuilder()
                 .append("content-type:").append(contentType.trim()).append('\n')
@@ -132,28 +145,17 @@ class S3StorageClient(
                 .toString()
             val signedHeaders = "content-type;host;x-amz-content-sha256;x-amz-date"
 
-            val canonicalRequest = listOf(
-                "PUT",
-                canonicalUri,
-                "",
-                canonicalHeaders,
-                signedHeaders,
-                payloadHash
-            ).joinToString("\n")
-
-            val credentialScope = "$dateStamp/${cfg.region}/s3/aws4_request"
-            val stringToSign = listOf(
-                "AWS4-HMAC-SHA256",
-                amzDate,
-                credentialScope,
-                sha256Hex(canonicalRequest.toByteArray(StandardCharsets.UTF_8))
-            ).joinToString("\n")
-
-            val signingKey = deriveSigningKey(cfg.secretAccessKey, dateStamp, cfg.region, "s3")
-            val signature = hmacSha256Hex(signingKey, stringToSign)
-            val authorization =
-                "AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/$credentialScope, " +
-                    "SignedHeaders=$signedHeaders, Signature=$signature"
+            val authorization = buildAuthorizationHeader(
+                cfg = cfg,
+                method = "PUT",
+                canonicalUri = canonicalUri,
+                canonicalQuery = "",
+                canonicalHeaders = canonicalHeaders,
+                signedHeaders = signedHeaders,
+                payloadHash = payloadHash,
+                amzDate = amzDate,
+                dateStamp = dateStamp
+            )
 
             val requestUrl = "${cfg.endpointBaseUrl}$canonicalUri"
             val request = Request.Builder()
@@ -168,7 +170,7 @@ class S3StorageClient(
 
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IllegalStateException("S3 PutObject failed (HTTP ${response.code}).")
+                    throw IllegalStateException("Object upload failed (HTTP ${response.code}).")
                 }
             }
 
@@ -187,6 +189,173 @@ class S3StorageClient(
                 uploadedBytes = bytes.size
             )
         }
+    }
+
+    /**
+     * Lists object keys in the configured bucket via SigV4 ListObjectsV2 (`GET /<bucket>?list-type=2`).
+     */
+    suspend fun listObjects(
+        prefix: String = "",
+        maxKeys: Int = 25
+    ): Result<List<String>> = withContext(Dispatchers.IO) {
+        val cfg = config
+            ?: return@withContext Result.failure(
+                IllegalStateException("Neon Object Storage credentials are not configured in AI Studio Secrets.")
+            )
+        val safeMaxKeys = maxKeys.coerceIn(1, 100)
+        val safePrefix = if (prefix.isBlank()) "" else sanitizeObjectKey(prefix).orEmpty()
+
+        runCatching {
+            val now = Date()
+            val amzDate = formatAmzDate(now)
+            val dateStamp = formatDateStamp(now)
+            val payloadHash = EMPTY_SHA256
+
+            val canonicalUri = "/${awsUriEncode(cfg.bucket)}"
+            val queryParams = TreeMap<String, String>().apply {
+                put("list-type", "2")
+                put("max-keys", safeMaxKeys.toString())
+                if (safePrefix.isNotEmpty()) {
+                    put("prefix", safePrefix)
+                }
+            }
+            val canonicalQuery = queryParams.entries.joinToString("&") { (k, v) ->
+                "${awsUriEncode(k)}=${awsUriEncode(v)}"
+            }
+            val canonicalHeaders = StringBuilder()
+                .append("host:").append(cfg.hostHeader).append('\n')
+                .append("x-amz-content-sha256:").append(payloadHash).append('\n')
+                .append("x-amz-date:").append(amzDate).append('\n')
+                .toString()
+            val signedHeaders = "host;x-amz-content-sha256;x-amz-date"
+
+            val authorization = buildAuthorizationHeader(
+                cfg = cfg,
+                method = "GET",
+                canonicalUri = canonicalUri,
+                canonicalQuery = canonicalQuery,
+                canonicalHeaders = canonicalHeaders,
+                signedHeaders = signedHeaders,
+                payloadHash = payloadHash,
+                amzDate = amzDate,
+                dateStamp = dateStamp
+            )
+
+            val requestUrl = "${cfg.endpointBaseUrl}$canonicalUri?$canonicalQuery"
+            val request = Request.Builder()
+                .url(requestUrl)
+                .header("Host", cfg.hostHeader)
+                .header("x-amz-content-sha256", payloadHash)
+                .header("x-amz-date", amzDate)
+                .header("Authorization", authorization)
+                .get()
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Bucket listing failed (HTTP ${response.code}).")
+                }
+                val xmlBody = response.body?.string().orEmpty()
+                parseListObjectsXmlKeys(xmlBody)
+            }
+        }
+    }
+
+    /**
+     * Reads a UTF-8 text object back from the configured bucket via SigV4 GetObject.
+     */
+    suspend fun getObjectText(
+        key: String,
+        maxBytes: Int = 65_536
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cfg = config
+            ?: return@withContext Result.failure(
+                IllegalStateException("Neon Object Storage credentials are not configured in AI Studio Secrets.")
+            )
+        val safeKey = sanitizeObjectKey(key)
+            ?: return@withContext Result.failure(IllegalArgumentException("Invalid object key."))
+
+        runCatching {
+            val now = Date()
+            val amzDate = formatAmzDate(now)
+            val dateStamp = formatDateStamp(now)
+            val payloadHash = EMPTY_SHA256
+
+            val canonicalUri = buildPathStyleCanonicalUri(cfg.bucket, safeKey)
+            val canonicalHeaders = StringBuilder()
+                .append("host:").append(cfg.hostHeader).append('\n')
+                .append("x-amz-content-sha256:").append(payloadHash).append('\n')
+                .append("x-amz-date:").append(amzDate).append('\n')
+                .toString()
+            val signedHeaders = "host;x-amz-content-sha256;x-amz-date"
+
+            val authorization = buildAuthorizationHeader(
+                cfg = cfg,
+                method = "GET",
+                canonicalUri = canonicalUri,
+                canonicalQuery = "",
+                canonicalHeaders = canonicalHeaders,
+                signedHeaders = signedHeaders,
+                payloadHash = payloadHash,
+                amzDate = amzDate,
+                dateStamp = dateStamp
+            )
+
+            val requestUrl = "${cfg.endpointBaseUrl}$canonicalUri"
+            val request = Request.Builder()
+                .url(requestUrl)
+                .header("Host", cfg.hostHeader)
+                .header("x-amz-content-sha256", payloadHash)
+                .header("x-amz-date", amzDate)
+                .header("Authorization", authorization)
+                .get()
+                .build()
+
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Object read-back failed (HTTP ${response.code}).")
+                }
+                val bodyBytes = response.body?.bytes() ?: ByteArray(0)
+                val boundedBytes = if (bodyBytes.size > maxBytes) {
+                    bodyBytes.copyOf(maxBytes)
+                } else {
+                    bodyBytes
+                }
+                String(boundedBytes, StandardCharsets.UTF_8)
+            }
+        }
+    }
+
+    /**
+     * Full end-to-end Neon Object Storage verification:
+     * 1. Upload a small UTF-8 text file via PutObject
+     * 2. List the bucket via ListObjectsV2
+     * 3. Read the uploaded file back via GetObject
+     */
+    suspend fun verifyBucketRoundTrip(
+        key: String,
+        content: String
+    ): Result<S3RoundTripVerification> {
+        val uploaded = putObjectAndPresign(
+            key = key,
+            bytes = content.toByteArray(StandardCharsets.UTF_8),
+            contentType = "text/plain; charset=utf-8",
+            presignExpiresSeconds = DEFAULT_PRESIGN_EXPIRES_SECONDS
+        ).getOrElse { return Result.failure(it) }
+
+        val listedKeys = listObjects(maxKeys = 25).getOrElse { return Result.failure(it) }
+        val readBack = getObjectText(uploaded.objectKey).getOrElse { return Result.failure(it) }
+
+        return Result.success(
+            S3RoundTripVerification(
+                bucket = uploaded.bucket,
+                objectKey = uploaded.objectKey,
+                uploadedBytes = uploaded.uploadedBytes,
+                listedKeys = listedKeys,
+                readBackContent = readBack,
+                presignedGetUrl = uploaded.presignedGetUrl
+            )
+        )
     }
 
     /**
@@ -226,13 +395,85 @@ class S3StorageClient(
         expiresSeconds: Long = DEFAULT_PRESIGN_EXPIRES_SECONDS
     ): Result<String> {
         val cfg = config
-            ?: return Result.failure(IllegalStateException("S3 credentials are not configured."))
+            ?: return Result.failure(IllegalStateException("Neon Object Storage credentials are not configured."))
         val safeKey = sanitizeObjectKey(key)
-            ?: return Result.failure(IllegalArgumentException("Invalid S3 object key."))
+            ?: return Result.failure(IllegalArgumentException("Invalid object key."))
         val safeExpiry = expiresSeconds.coerceIn(60L, 604_800L)
         return runCatching {
             createPresignedGetUrl(cfg, safeKey, safeExpiry, Date())
         }
+    }
+
+    private fun buildAuthorizationHeader(
+        cfg: S3EndpointConfig,
+        method: String,
+        canonicalUri: String,
+        canonicalQuery: String,
+        canonicalHeaders: String,
+        signedHeaders: String,
+        payloadHash: String,
+        amzDate: String,
+        dateStamp: String
+    ): String {
+        val canonicalRequest = listOf(
+            method,
+            canonicalUri,
+            canonicalQuery,
+            canonicalHeaders,
+            signedHeaders,
+            payloadHash
+        ).joinToString("\n")
+
+        val credentialScope = "$dateStamp/${cfg.region}/s3/aws4_request"
+        val stringToSign = listOf(
+            "AWS4-HMAC-SHA256",
+            amzDate,
+            credentialScope,
+            sha256Hex(canonicalRequest.toByteArray(StandardCharsets.UTF_8))
+        ).joinToString("\n")
+
+        val signingKey = deriveSigningKey(cfg.secretAccessKey, dateStamp, cfg.region, "s3")
+        val signature = hmacSha256Hex(signingKey, stringToSign)
+        return "AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/$credentialScope, " +
+            "SignedHeaders=$signedHeaders, Signature=$signature"
+    }
+
+    private fun parseListObjectsXmlKeys(xmlBody: String): List<String> {
+        if (xmlBody.isBlank()) return emptyList()
+        val keys = mutableListOf<String>()
+        val parser = Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            setInput(StringReader(xmlBody))
+        }
+        var insideContents = false
+        var insideKey = false
+        var eventType = parser.eventType
+        while (eventType != XmlPullParser.END_DOCUMENT) {
+            when (eventType) {
+                XmlPullParser.START_TAG -> {
+                    when (parser.name) {
+                        "Contents" -> insideContents = true
+                        "Key" -> if (insideContents) insideKey = true
+                    }
+                }
+                XmlPullParser.TEXT -> {
+                    if (insideContents && insideKey) {
+                        val keyText = parser.text?.trim().orEmpty()
+                        if (keyText.isNotEmpty()) {
+                            keys.add(keyText)
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    when (parser.name) {
+                        "Contents" -> insideContents = false
+                        "Key" -> insideKey = false
+                    }
+                }
+            }
+            eventType = parser.next()
+        }
+        return keys
     }
 
     private fun createPresignedGetUrl(
@@ -338,10 +579,14 @@ class S3StorageClient(
 
     companion object {
         const val DEFAULT_PRESIGN_EXPIRES_SECONDS = 3600L
+        const val DEFAULT_BUCKET = "uploads"
+        const val DEFAULT_REGION = "us-east-2"
 
-        private const val ENDPOINT_PLACEHOLDER = "S3_ENDPOINT_DEFAULT_VALUE"
-        private const val ACCESS_KEY_PLACEHOLDER = "S3_ACCESS_KEY_ID_DEFAULT_VALUE"
-        private const val SECRET_KEY_PLACEHOLDER = "S3_SECRET_ACCESS_KEY_DEFAULT_VALUE"
+        private const val EMPTY_SHA256 =
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        private const val ENDPOINT_PLACEHOLDER = "AWS_ENDPOINT_URL_S3_DEFAULT_VALUE"
+        private const val ACCESS_KEY_PLACEHOLDER = "AWS_ACCESS_KEY_ID_DEFAULT_VALUE"
+        private const val SECRET_KEY_PLACEHOLDER = "AWS_SECRET_ACCESS_KEY_DEFAULT_VALUE"
 
         fun sanitizeObjectKey(rawKey: String): String? {
             val cleaned = rawKey.trim().trimStart('/').replace("\\", "/")
@@ -364,8 +609,8 @@ class S3StorageClient(
             val endpoint = rawEndpoint.trim().trimEnd('/')
             val accessKey = rawAccessKeyId.trim()
             val secretKey = rawSecretAccessKey.trim()
-            val bucket = rawBucket.trim().ifBlank { "assets" }
-            val region = rawRegion.trim().ifBlank { "us-east-1" }
+            val bucket = rawBucket.trim().ifBlank { DEFAULT_BUCKET }
+            val region = rawRegion.trim().ifBlank { DEFAULT_REGION }
 
             if (endpoint.isBlank() || endpoint == ENDPOINT_PLACEHOLDER) return null
             if (accessKey.isBlank() || accessKey == ACCESS_KEY_PLACEHOLDER) return null

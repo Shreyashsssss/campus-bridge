@@ -13,6 +13,7 @@ import com.example.data.model.AttendanceSessionEntity
 import com.example.data.model.CertificateEntity
 import com.example.data.model.CertificateVerificationStatuses
 import com.example.data.model.CourseEntity
+import com.example.data.model.FeeCategories
 import com.example.data.model.HodBroadcastEntity
 import com.example.data.model.LeaveRequestEntity
 import com.example.data.model.LeaveStatuses
@@ -20,8 +21,11 @@ import com.example.data.model.MentorProfileEntity
 import com.example.data.model.NotificationEntity
 import com.example.data.model.ParentProfileEntity
 import com.example.data.model.RemarkCategories
+import com.example.data.model.ScholarshipStatuses
+import com.example.data.model.ScholarshipUpdateEntity
 import com.example.data.model.SemesterMarkSheetEntity
 import com.example.data.model.StudentExtendedProfileEntity
+import com.example.data.model.StudentFeeItemEntity
 import com.example.data.model.StudentProfileEntity
 import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudyMaterialCategories
@@ -50,9 +54,11 @@ import com.example.data.model.UserRoles
         AssignmentSubmissionEntity::class,
         HodBroadcastEntity::class,
         ParentProfileEntity::class,
-        StudentRemarkEntity::class
+        StudentRemarkEntity::class,
+        StudentFeeItemEntity::class,
+        ScholarshipUpdateEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class CampusDatabase : RoomDatabase() {
@@ -994,5 +1000,235 @@ object CampusSeedData {
             )
         )
         dao.insertNotifications(notifications)
+
+        // Seed 6-category Fee Ledger & Scholarship Updates for every student (visible ONLY to Student & Parent portals)
+        val feeItems = buildList {
+            fun addSixCategories(
+                studentId: String,
+                collegeTotal: Int,
+                collegePaid: Int,
+                collegeScholarship: Int,
+                busTotal: Int,
+                busPaid: Int,
+                examTotal: Int,
+                examPaid: Int,
+                libraryTotal: Int,
+                libraryPaid: Int,
+                labTotal: Int,
+                labPaid: Int,
+                hostelTotal: Int,
+                hostelPaid: Int,
+                receiptPrefix: String
+            ) {
+                add(
+                    StudentFeeItemEntity(
+                        studentId = studentId,
+                        categoryKey = FeeCategories.COLLEGE,
+                        categoryTitle = "College Fees",
+                        academicYear = "AY 2025–26",
+                        totalAmount = collegeTotal,
+                        paidAmount = collegePaid,
+                        scholarshipApplied = collegeScholarship,
+                        dueDate = "20 Dec 2026",
+                        receiptNumber = if (collegePaid > 0) "RCPT-$receiptPrefix-T01" else "",
+                        lastPaidDate = if (collegePaid > 0) "14 Aug 2026" else ""
+                    )
+                )
+                add(
+                    StudentFeeItemEntity(
+                        studentId = studentId,
+                        categoryKey = FeeCategories.BUS,
+                        categoryTitle = "Bus Fees",
+                        academicYear = "AY 2025–26",
+                        totalAmount = busTotal,
+                        paidAmount = busPaid,
+                        scholarshipApplied = 0,
+                        dueDate = "28 Dec 2026",
+                        receiptNumber = if (busPaid > 0) "RCPT-$receiptPrefix-B02" else "",
+                        lastPaidDate = if (busPaid > 0) "18 Aug 2026" else ""
+                    )
+                )
+                add(
+                    StudentFeeItemEntity(
+                        studentId = studentId,
+                        categoryKey = FeeCategories.EXAM,
+                        categoryTitle = "Exam Fees",
+                        academicYear = "AY 2025–26",
+                        totalAmount = examTotal,
+                        paidAmount = examPaid,
+                        scholarshipApplied = 0,
+                        dueDate = "15 Dec 2026",
+                        receiptNumber = if (examPaid > 0) "RCPT-$receiptPrefix-E03" else "",
+                        lastPaidDate = if (examPaid > 0) "02 Nov 2026" else ""
+                    )
+                )
+                add(
+                    StudentFeeItemEntity(
+                        studentId = studentId,
+                        categoryKey = FeeCategories.LIBRARY,
+                        categoryTitle = "Library Fees",
+                        academicYear = "AY 2025–26",
+                        totalAmount = libraryTotal,
+                        paidAmount = libraryPaid,
+                        scholarshipApplied = 0,
+                        dueDate = "10 Sep 2026",
+                        receiptNumber = if (libraryPaid > 0) "RCPT-$receiptPrefix-L04" else "",
+                        lastPaidDate = if (libraryPaid > 0) "14 Aug 2026" else ""
+                    )
+                )
+                add(
+                    StudentFeeItemEntity(
+                        studentId = studentId,
+                        categoryKey = FeeCategories.LAB,
+                        categoryTitle = "Lab & Tech",
+                        academicYear = "AY 2025–26",
+                        totalAmount = labTotal,
+                        paidAmount = labPaid,
+                        scholarshipApplied = 0,
+                        dueDate = "22 Dec 2026",
+                        receiptNumber = if (labPaid > 0) "RCPT-$receiptPrefix-C05" else "",
+                        lastPaidDate = if (labPaid > 0) "20 Sep 2026" else ""
+                    )
+                )
+                add(
+                    StudentFeeItemEntity(
+                        studentId = studentId,
+                        categoryKey = FeeCategories.HOSTEL_MISC,
+                        categoryTitle = "Activity & Dev",
+                        academicYear = "AY 2025–26",
+                        totalAmount = hostelTotal,
+                        paidAmount = hostelPaid,
+                        scholarshipApplied = 0,
+                        dueDate = "30 Dec 2026",
+                        receiptNumber = if (hostelPaid > 0) "RCPT-$receiptPrefix-D06" else "",
+                        lastPaidDate = if (hostelPaid > 0) "14 Aug 2026" else ""
+                    )
+                )
+            }
+
+            addSixCategories("stu_01", 88000, 48000, 22000, 16000, 10000, 4500, 4500, 3000, 3000, 7500, 5000, 6000, 3500, "2601")
+            addSixCategories("stu_02", 88000, 58000, 30000, 16000, 16000, 4500, 4500, 3000, 3000, 7500, 7500, 6000, 6000, "2602")
+            addSixCategories("stu_03", 88000, 35000, 18000, 16000, 8000, 4500, 0, 3000, 3000, 7500, 4000, 6000, 2000, "2603")
+            addSixCategories("stu_04", 88000, 52000, 20000, 16000, 12000, 4500, 4500, 3000, 3000, 7500, 7500, 6000, 4000, "2604")
+            addSixCategories("stu_05", 88000, 42000, 15000, 16000, 8000, 4500, 2000, 3000, 1500, 7500, 3500, 6000, 2000, "2605")
+            addSixCategories("stu_06", 88000, 60000, 28000, 16000, 16000, 4500, 4500, 3000, 3000, 7500, 7500, 6000, 6000, "2606")
+        }
+        dao.insertStudentFeeItems(feeItems)
+
+        val scholarshipUpdates = listOf(
+            // stu_01 (Aarav Sharma — Parent: Mr. Rajesh Sharma)
+            ScholarshipUpdateEntity(
+                studentId = "stu_01",
+                schemeName = "Rajarshi Chhatrapati Shahu Maharaj EBC",
+                provider = "MahaDBT · Govt. of Maharashtra",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 22000,
+                disbursedAmount = 22000,
+                status = ScholarshipStatuses.DISBURSED,
+                applicationNo = "MHDBT-2026-04189",
+                updatedDate = "02 Dec 2026",
+                remark = "50% tuition benefit credited directly to Institute College Fee ledger."
+            ),
+            ScholarshipUpdateEntity(
+                studentId = "stu_01",
+                schemeName = "NSP Central Sector Merit Scholarship",
+                provider = "National Scholarship Portal",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 12000,
+                disbursedAmount = 0,
+                status = ScholarshipStatuses.APPROVED,
+                applicationNo = "NSP-2026-88214",
+                updatedDate = "06 Dec 2026",
+                remark = "Institute & nodal officer verified. DBT bank payout scheduled within 14 days."
+            ),
+            // stu_02 (Ananya Nair — Parent: Mrs. Lakshmi Nair)
+            ScholarshipUpdateEntity(
+                studentId = "stu_02",
+                schemeName = "Institute Academic Excellence Waiver",
+                provider = "G. H. Raisoni Scholarship Cell",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 30000,
+                disbursedAmount = 30000,
+                status = ScholarshipStatuses.DISBURSED,
+                applicationNo = "GHRCEM-MERIT-2602",
+                updatedDate = "28 Nov 2026",
+                remark = "Dean's List 9+ CGPA merit waiver settled against AY 2025–26 College Fees."
+            ),
+            ScholarshipUpdateEntity(
+                studentId = "stu_02",
+                schemeName = "AICTE Pragati Scholarship for Girls",
+                provider = "AICTE · Ministry of Education",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 50000,
+                disbursedAmount = 0,
+                status = ScholarshipStatuses.UNDER_VERIFICATION,
+                applicationNo = "AICTE-PRG-2026-1904",
+                updatedDate = "05 Dec 2026",
+                remark = "Bonafide and Sem 5 mark sheet submitted; awaiting AICTE final approval."
+            ),
+            // stu_03 (Kabir Mehta — Parent: Mr. Suresh Mehta)
+            ScholarshipUpdateEntity(
+                studentId = "stu_03",
+                schemeName = "Post-Matric Tuition Fee Reimbursement",
+                provider = "MahaDBT · Social Justice Dept.",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 18000,
+                disbursedAmount = 18000,
+                status = ScholarshipStatuses.DISBURSED,
+                applicationNo = "MHDBT-2026-07312",
+                updatedDate = "24 Nov 2026",
+                remark = "First installment adjusted into College Fees; second installment opens Jan 2027."
+            ),
+            ScholarshipUpdateEntity(
+                studentId = "stu_03",
+                schemeName = "Student Welfare Bus Pass Subsidy",
+                provider = "Campus Welfare Committee",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 4000,
+                disbursedAmount = 0,
+                status = ScholarshipStatuses.UNDER_VERIFICATION,
+                applicationNo = "SWC-BUS-2603",
+                updatedDate = "06 Dec 2026",
+                remark = "Income certificate uploaded; under accounts desk review."
+            ),
+            // stu_04, stu_05, stu_06
+            ScholarshipUpdateEntity(
+                studentId = "stu_04",
+                schemeName = "MahaDBT EBC Tuition Assistance",
+                provider = "MahaDBT · Govt. of Maharashtra",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 20000,
+                disbursedAmount = 20000,
+                status = ScholarshipStatuses.DISBURSED,
+                applicationNo = "MHDBT-2026-05501",
+                updatedDate = "01 Dec 2026",
+                remark = "Credited to institute fee account."
+            ),
+            ScholarshipUpdateEntity(
+                studentId = "stu_05",
+                schemeName = "State Minority Technical Scholarship",
+                provider = "Directorate of Technical Education",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 15000,
+                disbursedAmount = 15000,
+                status = ScholarshipStatuses.DISBURSED,
+                applicationNo = "DTE-MIN-2026-3310",
+                updatedDate = "30 Nov 2026",
+                remark = "Tuition grant credited; renewal attendance requirement is 75%+."
+            ),
+            ScholarshipUpdateEntity(
+                studentId = "stu_06",
+                schemeName = "Institute Topper Scholarship",
+                provider = "G. H. Raisoni Scholarship Cell",
+                academicYear = "AY 2025–26",
+                sanctionedAmount = 28000,
+                disbursedAmount = 28000,
+                status = ScholarshipStatuses.DISBURSED,
+                applicationNo = "GHRCEM-MERIT-2606",
+                updatedDate = "29 Nov 2026",
+                remark = "Full merit waiver applied; zero balance remaining for AY 2025–26."
+            )
+        )
+        dao.insertScholarshipUpdates(scholarshipUpdates)
     }
 }

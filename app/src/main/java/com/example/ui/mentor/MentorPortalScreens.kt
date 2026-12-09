@@ -77,8 +77,10 @@ import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
 import com.example.ui.components.CollegeHeaderBanner
 import com.example.ui.components.CompactSummaryStrip
+import com.example.ui.components.DoodleModuleHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FunctionBlockTile
+import com.example.ui.components.FunctionDoodle
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
@@ -253,21 +255,16 @@ fun MentorDashboardScreen(
             }
         }
 
-        // Clean 2-Column Function Blocks
+        // Faculty Functions 4x2 SVG Doodle Grid
         item {
-            SectionHeader(
-                title = "Faculty Functions",
-                subtitle = "Tap any block to open its workspace"
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FunctionBlockTile(
-                        title = "Class Attendance",
-                        subtitle = "Mark student roll call",
-                        icon = Icons.Outlined.FactCheck,
+                        title = "Attendance",
+                        doodle = FunctionDoodle.CLASS_ATTENDANCE,
                         onClick = onOpenAttendance,
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
@@ -279,8 +276,7 @@ fun MentorDashboardScreen(
                     )
                     FunctionBlockTile(
                         title = "Upload Notes",
-                        subtitle = "Study material & updates",
-                        icon = Icons.Outlined.UploadFile,
+                        doodle = FunctionDoodle.UPLOAD_NOTES,
                         onClick = { onOpenAcademics(0) },
                         accent = VerifiedEmerald,
                         accentBg = VerifiedEmeraldBg,
@@ -290,13 +286,9 @@ fun MentorDashboardScreen(
                             .weight(1f)
                             .testTag("mentor_dash_upload_notes_btn")
                     )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FunctionBlockTile(
-                        title = "Create Assignment",
-                        subtitle = "Assign subject tasks",
-                        icon = Icons.Outlined.Assignment,
+                        title = "Assignments",
+                        doodle = FunctionDoodle.CREATE_ASSIGNMENT,
                         onClick = { onOpenAcademics(1) },
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
@@ -307,9 +299,8 @@ fun MentorDashboardScreen(
                             .testTag("mentor_dash_create_assign_btn")
                     )
                     FunctionBlockTile(
-                        title = "Track Assignments",
-                        subtitle = "Submitted & pending",
-                        icon = Icons.Outlined.FactCheck,
+                        title = "Track Tasks",
+                        doodle = FunctionDoodle.TRACK_ASSIGNMENTS,
                         onClick = { onOpenAcademics(2) },
                         accent = PendingAmber,
                         accentBg = PendingAmberBg,
@@ -319,11 +310,13 @@ fun MentorDashboardScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FunctionBlockTile(
-                        title = "Assigned Mentees",
-                        subtitle = "Remarks & absence alert",
-                        icon = Icons.Outlined.Groups,
+                        title = "Mentees",
+                        doodle = FunctionDoodle.STUDENTS_ROSTER,
                         onClick = onOpenStudents,
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
@@ -334,23 +327,38 @@ fun MentorDashboardScreen(
                             .testTag("mentor_dash_mentees_block")
                     )
                     FunctionBlockTile(
-                        title = "Approvals",
-                        subtitle = "Leaves & certificates",
-                        icon = Icons.Outlined.EventNote,
-                        onClick = {
-                            if (pendingCertCount > 0 && pendingCount == 0) {
-                                onOpenCertificateApprovals()
-                            } else {
-                                onOpenLeaves()
-                            }
-                        },
-                        accent = if (totalPendingApprovals > 0) PendingAmber else VerifiedEmerald,
-                        accentBg = if (totalPendingApprovals > 0) PendingAmberBg else VerifiedEmeraldBg,
-                        badgeLabel = if (totalPendingApprovals > 0) "$totalPendingApprovals Pending" else "Clear",
-                        badgeTone = if (totalPendingApprovals > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                        title = "Leave Approval",
+                        doodle = FunctionDoodle.LEAVE_APPROVAL,
+                        onClick = onOpenLeaves,
+                        accent = if (pendingCount > 0) PendingAmber else VerifiedEmerald,
+                        accentBg = if (pendingCount > 0) PendingAmberBg else VerifiedEmeraldBg,
+                        badgeLabel = if (pendingCount > 0) "$pendingCount" else "Clear",
+                        badgeTone = if (pendingCount > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("mentor_dash_approvals_block")
+                    )
+                    FunctionBlockTile(
+                        title = "Certificates",
+                        doodle = FunctionDoodle.CERTIFICATES,
+                        onClick = onOpenCertificateApprovals,
+                        accent = if (pendingCertCount > 0) PendingAmber else VerifiedEmerald,
+                        accentBg = if (pendingCertCount > 0) PendingAmberBg else VerifiedEmeraldBg,
+                        badgeLabel = if (pendingCertCount > 0) "$pendingCertCount" else "Clear",
+                        badgeTone = if (pendingCertCount > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_dash_certificates_block")
+                    )
+                    FunctionBlockTile(
+                        title = "My Profile",
+                        doodle = FunctionDoodle.PROFILE_ALERTS,
+                        onClick = onOpenProfile,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mentor_dash_profile_block")
                     )
                 }
             }
@@ -739,16 +747,12 @@ fun MentorAttendanceScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column {
-                StatusBadge(label = "FACULTY ATTENDANCE", tone = BadgeTone.COBALT)
-                Spacer(Modifier.height(6.dp))
-                Text("Class Attendance", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-                Text(
-                    text = "Open a class session and mark student attendance directly.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted
-                )
-            }
+            DoodleModuleHeader(
+                title = "Class Attendance",
+                doodle = FunctionDoodle.CLASS_ATTENDANCE,
+                badgeLabel = if (myActiveSession != null) "OPEN" else "FACULTY",
+                badgeTone = if (myActiveSession != null) BadgeTone.EMERALD else BadgeTone.COBALT
+            )
         }
 
         if (myActiveSession != null) {
@@ -932,11 +936,11 @@ fun MentorLeaveRequestsScreen(
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)
         ) {
-            Text("Mentor Approvals", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-            Text(
-                text = "Review mentee leave applications and verify uploaded certificates",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted
+            DoodleModuleHeader(
+                title = if (selectedSubTab == 1) "Certificates" else "Leave Approval",
+                doodle = if (selectedSubTab == 1) FunctionDoodle.CERTIFICATES else FunctionDoodle.LEAVE_APPROVAL,
+                badgeLabel = if (pending.isNotEmpty() || pendingCertsCount > 0) "${pending.size + pendingCertsCount} Pending" else "Clear",
+                badgeTone = if (pending.isNotEmpty() || pendingCertsCount > 0) BadgeTone.AMBER else BadgeTone.EMERALD
             )
             Spacer(Modifier.height(10.dp))
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

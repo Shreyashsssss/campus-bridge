@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.LeaveStatuses
 import com.example.ui.theme.AlertCrimson
@@ -59,6 +61,7 @@ import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.PendingAmber
 import com.example.ui.theme.PendingAmberBg
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.SubtleSurface
 import com.example.ui.theme.VerifiedEmerald
 import com.example.ui.theme.VerifiedEmeraldBg
 import java.text.SimpleDateFormat
@@ -82,12 +85,11 @@ fun CollegeHeaderBanner(
     ) {
         Image(
             painter = painterResource(id = R.drawable.img_college_header_banner),
-            contentDescription = "Tulsiramji Gaikwad-Patil College of Engineering & Technology — An Autonomous Institute (DTE 4151, NAAC A+, NBA)",
-            contentScale = ContentScale.Fit,
+            contentDescription = "Tulsiramji Gaikwad-Patil College of Engineering & Technology — An Autonomous Institute (DTE 4151, NAAC A+, NBA, AICTE IDEALab)",
+            contentScale = ContentScale.FillWidth,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .aspectRatio(800f / 144f)
         )
     }
 }
@@ -213,8 +215,7 @@ fun MetricTile(
 @Composable
 fun FunctionBlockTile(
     title: String,
-    subtitle: String,
-    icon: ImageVector,
+    doodle: FunctionDoodle,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accent: Color = CobaltPrimary,
@@ -222,65 +223,73 @@ fun FunctionBlockTile(
     badgeLabel: String? = null,
     badgeTone: BadgeTone = BadgeTone.COBALT
 ) {
+    val (pillBg, pillFg) = when (badgeTone) {
+        BadgeTone.EMERALD -> VerifiedEmeraldBg to VerifiedEmerald
+        BadgeTone.AMBER -> PendingAmberBg to PendingAmber
+        BadgeTone.CRIMSON -> AlertCrimsonBg to AlertCrimson
+        BadgeTone.COBALT -> CobaltContainer to CobaltPrimary
+        BadgeTone.NEUTRAL -> SubtleSurface to InkMuted
+    }
     Surface(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 116.dp),
+            .heightIn(min = 104.dp),
         shape = RoundedCornerShape(16.dp),
         color = PureWhite,
         border = BorderStroke(1.dp, HairlineOutline),
         tonalElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accentBg),
-                    contentAlignment = Alignment.Center
+            if (!badgeLabel.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = pillBg,
+                    modifier = Modifier.align(Alignment.TopEnd)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accent,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                if (!badgeLabel.isNullOrBlank()) {
-                    StatusBadge(label = badgeLabel, tone = badgeTone)
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = InkMuted.copy(alpha = 0.7f),
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 11.sp
+                        ),
+                        color = pillFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (!badgeLabel.isNullOrBlank()) 12.dp else 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                FunctionDoodleIllustration(
+                    doodle = doodle,
+                    accent = accent,
+                    accentBg = accentBg,
+                    contentDescription = title,
+                    modifier = Modifier.size(46.dp)
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 13.5.sp
+                    ),
                     color = InkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted,
-                    maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

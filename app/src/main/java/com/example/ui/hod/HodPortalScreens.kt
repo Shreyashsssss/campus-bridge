@@ -77,18 +77,16 @@ import com.example.data.model.LeaveStatuses
 import com.example.data.model.MentorSummary
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.UserAccountEntity
-import com.example.data.remote.NeonAuthApiStatus
-import com.example.data.remote.NeonSyncStatus
-import com.example.data.remote.S3StorageStatus
 import com.example.domain.PdfExportService
 import com.example.ui.academics.StudyMaterialEditorSheet
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
-import com.example.ui.components.CloudInfrastructureCard
 import com.example.ui.components.CollegeHeaderBanner
 import com.example.ui.components.CompactSummaryStrip
+import com.example.ui.components.DoodleModuleHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FunctionBlockTile
+import com.example.ui.components.FunctionDoodle
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
@@ -145,12 +143,6 @@ fun HodDashboardScreen(
     onOpenMentors: () -> Unit,
     onOpenAnalytics: () -> Unit,
     onOpenLeaves: () -> Unit,
-    neonAuthStatus: NeonAuthApiStatus = NeonAuthApiStatus.NotConfigured,
-    neonStatus: NeonSyncStatus = NeonSyncStatus.NotConfigured,
-    s3Status: S3StorageStatus = S3StorageStatus.NotConfigured,
-    onVerifyNeonAuth: () -> Unit = {},
-    onSyncNeonNow: () -> Unit = {},
-    onTestS3Upload: () -> Unit = {},
     onSignOut: () -> Unit
 ) {
     var showPublishMaterialSheet by remember { mutableStateOf(false) }
@@ -218,34 +210,28 @@ fun HodDashboardScreen(
             )
         }
 
-        // Clean 2-Column Department Functions Grid
+        // Department Functions 4x2 SVG Doodle Grid
         item {
-            SectionHeader(
-                title = "Department Functions",
-                subtitle = "Tap any block to manage students, messaging & approvals"
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FunctionBlockTile(
-                        title = "Messaging & Updates",
-                        subtitle = "Notify & broadcast students",
-                        icon = Icons.Outlined.Campaign,
+                        title = "Messaging",
+                        doodle = FunctionDoodle.MESSAGING_BROADCAST,
                         onClick = { showMessagingSheet = true },
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
-                        badgeLabel = "${broadcasts.size} Sent",
+                        badgeLabel = "${broadcasts.size}",
                         badgeTone = BadgeTone.COBALT,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("hod_messaging_section_card")
                     )
                     FunctionBlockTile(
-                        title = "Students & Mentors",
-                        subtitle = "Edit roster & reassign",
-                        icon = Icons.Outlined.Edit,
+                        title = "Students",
+                        doodle = FunctionDoodle.STUDENTS_ROSTER,
                         onClick = onOpenStudents,
                         accent = VerifiedEmerald,
                         accentBg = VerifiedEmeraldBg,
@@ -255,26 +241,21 @@ fun HodDashboardScreen(
                             .weight(1f)
                             .testTag("hod_quick_edit_roster_card")
                     )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FunctionBlockTile(
-                        title = "Final Approvals",
-                        subtitle = "HOD leave sign-off",
-                        icon = Icons.Outlined.EventNote,
+                        title = "Leave Approval",
+                        doodle = FunctionDoodle.LEAVE_APPROVAL,
                         onClick = onOpenLeaves,
                         accent = if (pendingFinalLeaves > 0) PendingAmber else VerifiedEmerald,
                         accentBg = if (pendingFinalLeaves > 0) PendingAmberBg else VerifiedEmeraldBg,
-                        badgeLabel = if (pendingFinalLeaves > 0) "$pendingFinalLeaves Pending" else "Clear",
+                        badgeLabel = if (pendingFinalLeaves > 0) "$pendingFinalLeaves" else "Clear",
                         badgeTone = if (pendingFinalLeaves > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("hod_dash_approvals_block")
                     )
                     FunctionBlockTile(
-                        title = "Analytics & PDF",
-                        subtitle = "Charts & dept report",
-                        icon = Icons.Outlined.Analytics,
+                        title = "Analytics",
+                        doodle = FunctionDoodle.ANALYTICS_REPORT,
                         onClick = onOpenAnalytics,
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
@@ -284,11 +265,13 @@ fun HodDashboardScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FunctionBlockTile(
-                        title = "Faculty Mentors",
-                        subtitle = "Workload & mentee lists",
-                        icon = Icons.Outlined.SupervisorAccount,
+                        title = "Mentors",
+                        doodle = FunctionDoodle.FACULTY_MENTORS,
                         onClick = onOpenMentors,
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
@@ -299,9 +282,8 @@ fun HodDashboardScreen(
                             .testTag("hod_dash_mentors_block")
                     )
                     FunctionBlockTile(
-                        title = "Study Material",
-                        subtitle = "Publish notes & updates",
-                        icon = Icons.Outlined.MenuBook,
+                        title = "Study Notes",
+                        doodle = FunctionDoodle.STUDY_MATERIAL,
                         onClick = { showPublishMaterialSheet = true },
                         accent = VerifiedEmerald,
                         accentBg = VerifiedEmeraldBg,
@@ -309,20 +291,36 @@ fun HodDashboardScreen(
                             .weight(1f)
                             .testTag("hod_publish_study_material_btn")
                     )
+                    FunctionBlockTile(
+                        title = "At-Risk",
+                        doodle = FunctionDoodle.ABSENCE_ALERTS,
+                        onClick = {
+                            selectedAudience = "AT_RISK"
+                            alsoMirrorToUpdates = false
+                            showMessagingSheet = true
+                        },
+                        accent = if (atRiskStudents.isNotEmpty()) AlertCrimson else VerifiedEmerald,
+                        accentBg = if (atRiskStudents.isNotEmpty()) AlertCrimsonBg else VerifiedEmeraldBg,
+                        badgeLabel = if (atRiskStudents.isNotEmpty()) "${atRiskStudents.size}" else "0",
+                        badgeTone = if (atRiskStudents.isNotEmpty()) BadgeTone.CRIMSON else BadgeTone.EMERALD,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_dash_at_risk_block")
+                    )
+                    FunctionBlockTile(
+                        title = "Dept Report",
+                        doodle = FunctionDoodle.CERTIFICATES,
+                        onClick = onOpenAnalytics,
+                        accent = CobaltPrimary,
+                        accentBg = CobaltContainer,
+                        badgeLabel = "PDF",
+                        badgeTone = BadgeTone.COBALT,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hod_dash_pdf_block")
+                    )
                 }
             }
-        }
-
-        // Cloud Database (Neon PostgreSQL + Auth/Data API) & S3 Object Storage Status
-        item {
-            CloudInfrastructureCard(
-                neonAuthStatus = neonAuthStatus,
-                neonStatus = neonStatus,
-                s3Status = s3Status,
-                onVerifyNeonAuth = onVerifyNeonAuth,
-                onSyncNeonNow = onSyncNeonNow,
-                onTestS3Upload = onTestS3Upload
-            )
         }
 
         // Compact At-Risk Attention Strip
@@ -1056,12 +1054,12 @@ fun HodAnalyticsAndReportsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column {
-                StatusBadge(label = "REAL-TIME ANALYTICS", tone = BadgeTone.COBALT)
-                Spacer(Modifier.height(6.dp))
-                Text("Department Analytics", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-                Text("Updates live as HOD reassigns mentors, attendance is marked, or leaves are decided.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            }
+            DoodleModuleHeader(
+                title = "Department Analytics",
+                doodle = FunctionDoodle.ANALYTICS_REPORT,
+                badgeLabel = "LIVE",
+                badgeTone = BadgeTone.COBALT
+            )
         }
 
         // Export Department PDF Report CTA
@@ -1234,17 +1232,19 @@ fun HodLeaveApprovalsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column {
-                Text("Final Leave Approvals", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-                Text("Stage 2 · Grant final department approval to Mentor-verified leave requests", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-            }
+            DoodleModuleHeader(
+                title = "Leave Approval",
+                doodle = FunctionDoodle.LEAVE_APPROVAL,
+                badgeLabel = if (awaitingHod.isNotEmpty()) "${awaitingHod.size} Pending" else "Clear",
+                badgeTone = if (awaitingHod.isNotEmpty()) BadgeTone.AMBER else BadgeTone.EMERALD
+            )
         }
 
         if (awaitingHod.isEmpty()) {
             item {
                 EmptyStateCard(
                     icon = Icons.Outlined.CheckCircle,
-                    title = "No Pending Final Approvals",
+                    title = "No Pending Leave Approvals",
                     message = "All mentor-approved leave requests have been finalized."
                 )
             }

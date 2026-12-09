@@ -19,8 +19,10 @@ import com.example.data.model.LeaveRequestWithNames
 import com.example.data.model.MentorSummary
 import com.example.data.model.NotificationEntity
 import com.example.data.model.ParentProfileEntity
+import com.example.data.model.ScholarshipUpdateEntity
 import com.example.data.model.SemesterMarkSheetEntity
 import com.example.data.model.StudentExtendedProfileEntity
+import com.example.data.model.StudentFeeItemEntity
 import com.example.data.model.StudentProfileCompletion
 import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudentWithMentorDetails
@@ -49,6 +51,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+fun resolveRoleDashboardRoute(role: String): String = when (role.trim().uppercase()) {
+    UserRoles.STUDENT -> "(student)/dashboard"
+    UserRoles.MENTOR -> "(mentor)/dashboard"
+    UserRoles.HOD -> "(hod)/dashboard"
+    UserRoles.PARENT -> "(parent)/dashboard"
+    else -> "(student)/dashboard"
+}
+
 sealed interface AuthStep {
     data object Loading : AuthStep
     data object Login : AuthStep
@@ -58,7 +68,10 @@ sealed interface AuthStep {
     ) : AuthStep
     data class Onboarding(val user: UserAccountEntity) : AuthStep
     data class StudentDetailsSetup(val user: UserAccountEntity) : AuthStep
-    data class Authenticated(val user: UserAccountEntity) : AuthStep
+    data class Authenticated(
+        val user: UserAccountEntity,
+        val dashboardRoute: String = resolveRoleDashboardRoute(user.role)
+    ) : AuthStep
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,6 +91,9 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _isAuthenticating = MutableStateFlow(false)
+    val isAuthenticating: StateFlow<Boolean> = _isAuthenticating.asStateFlow()
 
     private val _activeUserId = MutableStateFlow<String?>(null)
 
@@ -125,6 +141,15 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     val studentRemarks: StateFlow<List<StudentRemarkEntity>> = effectiveStudentId
         .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentRemarks(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Student & Parent ONLY: Fees & Scholarship reactive flows
+    val studentFeeItems: StateFlow<List<StudentFeeItemEntity>> = effectiveStudentId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentFeeItems(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studentScholarshipUpdates: StateFlow<List<ScholarshipUpdateEntity>> = effectiveStudentId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeStudentScholarshipUpdates(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val studentCertificates: StateFlow<List<CertificateEntity>> = _activeUserId
@@ -336,11 +361,14 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     fun testS3StorageUpload() {
         viewModelScope.launch(Dispatchers.IO) {
             cloudCoordinator.testS3UploadAndPresign()
-                .onSuccess { uploaded ->
-                    showBanner("S3 PutObject succeeded (${uploaded.bucket}/${uploaded.objectKey}) with 1-hr presigned URL.")
+                .onSuccess { verified ->
+                    showBanner(
+                        "Bucket \"${verified.bucket}\" verified: uploaded ${verified.objectKey}, " +
+                            "listed ${verified.listedKeys.size} object(s), and read content back."
+                    )
                 }
                 .onFailure { err ->
-                    showBanner(err.message ?: "S3 upload unavailable.")
+                    showBanner(err.message ?: "Neon Object Storage test unavailable.")
                 }
         }
     }
@@ -357,29 +385,42 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Unified Login: routes Student -> Student Portal, Mentor -> Mentor Portal, HOD -> HOD Portal
+    fun clearAuthError() {
+        _authError.value = null
+    }
+
+    // Unified Login: authenticates credentials and routes Student -> (student)/dashboard,
+    // Mentor -> (mentor)/dashboard, HOD -> (hod)/dashboard, Parent -> (parent)/dashboard based on backend role.
     fun submitLogin(identifier: String, password: String, requireOtp: Boolean) {
+        if (_isAuthenticating.value) return
         viewModelScope.launch {
             _authError.value = null
-            if (identifier.isBlank() || password.isBlank()) {
+            val trimmedId = identifier.trim()
+            val trimmedPass = password.trim()
+            if (trimmedId.isBlank() || trimmedPass.isBlank()) {
                 _authError.value = "Enter both your institutional ID/email and password."
                 return@launch
             }
-            val user = repository.authenticate(identifier, password)
-            if (user == null) {
-                _authError.value = "Invalid credentials. Check ID/email or view Campus Accounts below."
-                return@launch
-            }
-            if (cloudCoordinator.isNeonAuthDataApiConfigured()) {
-                launch(Dispatchers.IO) {
-                    cloudCoordinator.signInNeonAuth(user.email, password)
+            _isAuthenticating.value = true
+            try {
+                val user = repository.authenticate(trimmedId, trimmedPass)
+                if (user == null) {
+                    _authError.value = "Invalid credentials. Check ID/email or view Campus Accounts below."
+                    return@launch
                 }
-            }
-            if (requireOtp) {
-                val otp = (100000..999999).random().toString()
-                _authStep.value = AuthStep.OtpVerification(pendingUser = user, generatedOtp = otp)
-            } else {
-                completeSignIn(user)
+                if (cloudCoordinator.isNeonAuthDataApiConfigured()) {
+                    launch(Dispatchers.IO) {
+                        cloudCoordinator.signInNeonAuth(user.email, trimmedPass)
+                    }
+                }
+                if (requireOtp) {
+                    val otp = (100000..999999).random().toString()
+                    _authStep.value = AuthStep.OtpVerification(pendingUser = user, generatedOtp = otp)
+                } else {
+                    completeSignIn(user)
+                }
+            } finally {
+                _isAuthenticating.value = false
             }
         }
     }
@@ -403,16 +444,13 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun completeSignIn(user: UserAccountEntity) {
         _activeUserId.value = user.id
-        if (user.role == UserRoles.STUDENT && !repository.isStudentProfileComplete(user.id)) {
-            _authStep.value = AuthStep.StudentDetailsSetup(user)
-            return
-        }
-        if (!hasSeenOnboarding) {
-            _authStep.value = AuthStep.Onboarding(user)
-        } else {
-            sessionPrefs.saveSignedInUser(user.id)
-            _authStep.value = AuthStep.Authenticated(user)
-        }
+        sessionPrefs.markOnboardingSeen()
+        sessionPrefs.saveSignedInUser(user.id)
+        val destinationRoute = resolveRoleDashboardRoute(user.role)
+        _authStep.value = AuthStep.Authenticated(
+            user = user,
+            dashboardRoute = destinationRoute
+        )
     }
 
     fun completeOnboarding() {

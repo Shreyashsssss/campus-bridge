@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft emerald backdrop -->
+    <path android:fillColor="#E6F7F0" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Back bubble -->
+    <path
+        android:fillColor="#D1FAE5"
+        android:strokeColor="#059669"
+        android:strokeWidth="2.1"
+        android:strokeLineJoin="round"
+        android:pathData="M28,27 H49 A5,5 0 0,1 54,32 V43 A5,5 0 0,1 49,48 H32 L26,53 V32 A5,5 0 0,1 28,27 Z" />
+    <!-- Front bubble -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M15,14 H39 A5,5 0 0,1 44,19 V31 A5,5 0 0,1 39,36 H19 L12,41 V19 A5,5 0 0,1 15,14 Z" />
+    <path android:strokeColor="#059669" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M19,22 H36" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M19,29 H31" />
+</vector>

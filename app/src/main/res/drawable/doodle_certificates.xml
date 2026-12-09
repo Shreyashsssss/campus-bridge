@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft emerald backdrop -->
+    <path android:fillColor="#E6F7F0" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Certificate frame -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M14,16 H50 A4,4 0 0,1 54,20 V42 A4,4 0 0,1 50,46 H14 A4,4 0 0,1 10,42 V20 A4,4 0 0,1 14,16 Z" />
+    <path android:strokeColor="#64748B" android:strokeWidth="2.1" android:strokeLineCap="round" android:pathData="M17,25 H36" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M17,33 H32" />
+    <!-- Ribbon tails -->
+    <path android:fillColor="#10B981" android:pathData="M41,40 L37,54 L43,50 L45,42 Z" />
+    <path android:fillColor="#059669" android:pathData="M45,40 L49,54 L43,50 L42,42 Z" />
+    <!-- Award seal -->
+    <path
+        android:fillColor="#D1FAE5"
+        android:strokeColor="#059669"
+        android:strokeWidth="2.3"
+        android:pathData="M43,27 A8,8 0 1,0 43,43 A8,8 0 1,0 43,27 Z" />
+    <!-- Sparkle -->
+    <path android:fillColor="#059669" android:pathData="M14,10 L15,12 L17,13 L15,14 L14,16 L13,14 L11,13 L13,12 Z" />
+</vector>

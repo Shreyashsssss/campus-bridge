@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="240dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+
+    <!-- Interlocking crimson-red concave right-side segment with 3 inward-pointing teeth -->
+    <path
+        android:fillColor="#E2261C"
+        android:pathData="M 197.0,36.0 L 213.0,50.0 L 213.0,73.0 A 74,74 0 0,0 213.0,167.0 L 213.0,190.0 L 197.0,204.0 L 180.5,188.5 L 194.6,174.5 L 185.0,164.0 L 168.0,171.0 L 159.0,152.0 L 177.0,143.0 L 175.0,131.5 L 156.0,131.5 L 156.0,108.5 L 175.0,108.5 L 177.0,97.0 L 159.0,88.0 L 168.0,69.0 L 185.0,76.0 L 194.6,65.5 L 180.5,51.5 Z" />
+</vector>

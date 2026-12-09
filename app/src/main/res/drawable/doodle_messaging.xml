@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft cobalt backdrop -->
+    <path android:fillColor="#EBF1FF" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Megaphone handle -->
+    <path
+        android:fillColor="#BFDBFE"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.2"
+        android:strokeLineJoin="round"
+        android:pathData="M17,37 H24 V50 H17 Z" />
+    <!-- Megaphone cone -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M14,29 L40,17 V45 L14,37 Z" />
+    <path android:strokeColor="#2563EB" android:strokeWidth="2.8" android:strokeLineCap="round" android:pathData="M40,16 V46" />
+    <!-- Broadcast waves -->
+    <path android:strokeColor="#2563EB" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M46,24 Q51,31 46,38" />
+    <path android:strokeColor="#60A5FA" android:strokeWidth="2.1" android:strokeLineCap="round" android:pathData="M51,19 Q58,31 51,43" />
+    <!-- Sparkle -->
+    <path android:fillColor="#2563EB" android:pathData="M12,13 L13,15.5 L15.5,16.5 L13,17.5 L12,20 L11,17.5 L8.5,16.5 L11,15.5 Z" />
+</vector>

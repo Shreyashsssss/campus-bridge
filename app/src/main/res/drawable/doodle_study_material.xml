@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft cobalt backdrop -->
+    <path android:fillColor="#EBF1FF" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Open book left page -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M32,22 Q22,17 11,21 V48 Q22,44 32,50 Z" />
+    <!-- Open book right page -->
+    <path
+        android:fillColor="#DBEAFE"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M32,22 Q42,17 53,21 V48 Q42,44 32,50 Z" />
+    <!-- Bookmark ribbon -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M41,14 H47 V27 L44,24 L41,27 Z" />
+    <!-- Text lines -->
+    <path android:strokeColor="#64748B" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M16,29 L27,31" />
+    <path android:strokeColor="#64748B" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M16,36 L26,38" />
+    <path android:strokeColor="#2563EB" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M37,31 L48,29" />
+    <path android:strokeColor="#2563EB" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M37,38 L46,36" />
+    <!-- Sparkle -->
+    <path android:fillColor="#2563EB" android:pathData="M13,11 L14.2,13.8 L17,15 L14.2,16.2 L13,19 L11.8,16.2 L9,15 L11.8,13.8 Z" />
+</vector>

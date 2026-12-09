@@ -507,3 +507,55 @@ fun computeStudentProfileCompletion(
     )
     return StudentProfileCompletion(items)
 }
+
+object FeeCategories {
+    const val COLLEGE = "COLLEGE"
+    const val BUS = "BUS"
+    const val EXAM = "EXAM"
+    const val LIBRARY = "LIBRARY"
+    const val LAB = "LAB"
+    const val HOSTEL_MISC = "HOSTEL_MISC"
+}
+
+object ScholarshipStatuses {
+    const val DISBURSED = "DISBURSED"
+    const val APPROVED = "APPROVED"
+    const val UNDER_VERIFICATION = "UNDER_VERIFICATION"
+}
+
+@Entity(tableName = "student_fee_items")
+data class StudentFeeItemEntity(
+    @PrimaryKey(autoGenerate = true) val feeId: Long = 0,
+    val studentId: String,
+    val categoryKey: String,
+    val categoryTitle: String,
+    val academicYear: String,
+    val totalAmount: Int,
+    val paidAmount: Int,
+    val scholarshipApplied: Int = 0,
+    val dueDate: String,
+    val receiptNumber: String = "",
+    val lastPaidDate: String = ""
+) {
+    val pendingAmount: Int
+        get() = (totalAmount - paidAmount - scholarshipApplied).coerceAtLeast(0)
+
+    val isFullySettled: Boolean
+        get() = pendingAmount == 0
+}
+
+@Entity(tableName = "scholarship_updates")
+data class ScholarshipUpdateEntity(
+    @PrimaryKey(autoGenerate = true) val scholarshipId: Long = 0,
+    val studentId: String,
+    val schemeName: String,
+    val provider: String,
+    val academicYear: String,
+    val sanctionedAmount: Int,
+    val disbursedAmount: Int,
+    val status: String,
+    val applicationNo: String,
+    val updatedDate: String,
+    val remark: String
+)
+

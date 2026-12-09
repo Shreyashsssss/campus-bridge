@@ -42,6 +42,8 @@ import com.example.data.model.LeaveRequestWithNames
 import com.example.data.model.SubjectAttendanceSummary
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
+import com.example.ui.components.DoodleModuleHeader
+import com.example.ui.components.FunctionDoodle
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
@@ -77,18 +79,11 @@ fun StudentAttendanceScreen(
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatusBadge(label = "CLASS ATTENDANCE", tone = BadgeTone.COBALT)
-                StatusBadge(label = "DAILY TRACKER", tone = BadgeTone.EMERALD)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Attendance",
-                style = MaterialTheme.typography.headlineMedium,
-                color = InkPrimary
+            DoodleModuleHeader(
+                title = if (selectedSubTab == 1) "Presenty Calendar" else "Attendance",
+                doodle = if (selectedSubTab == 1) FunctionDoodle.PRESENTY_CALENDAR else FunctionDoodle.CLASS_ATTENDANCE,
+                badgeLabel = if (activeSessions.isNotEmpty()) "OPEN" else "DAILY TRACKER",
+                badgeTone = BadgeTone.EMERALD
             )
             Spacer(Modifier.height(10.dp))
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

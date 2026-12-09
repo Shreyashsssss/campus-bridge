@@ -4,7 +4,6 @@ import com.example.data.local.CampusDao
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.nio.charset.StandardCharsets
 
 /**
  * Coordinates live cloud synchronization with Neon PostgreSQL and S3-compatible object storage
@@ -229,39 +228,39 @@ class CloudInfrastructureCoordinator(
     }
 
     /**
-     * Runs a live PutObject + 3600s presigned GetObject test (`uploads/edubridge-healthcheck.txt`)
-     * against the configured S3 bucket.
+     * Runs a live end-to-end Neon Object Storage verification against the configured bucket
+     * (`uploads` by default): uploads a small UTF-8 text file, lists the bucket via ListObjectsV2,
+     * and reads the file back via GetObject.
      */
-    suspend fun testS3UploadAndPresign(): Result<S3UploadResult> {
+    suspend fun testS3UploadAndPresign(): Result<S3RoundTripVerification> {
         if (!s3Client.isConfigured()) {
             _s3Status.value = S3StorageStatus.NotConfigured
             return Result.failure(
-                IllegalStateException("Configure S3_ENDPOINT, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY in AI Studio Secrets.")
+                IllegalStateException("Configure AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in AI Studio Secrets.")
             )
         }
-        val key = "uploads/edubridge-healthcheck.txt"
-        val body = "EDU BRIDGE Cloud Storage check · ${System.currentTimeMillis()}"
-            .toByteArray(StandardCharsets.UTF_8)
+        val key = "healthchecks/edubridge-test.txt"
+        val bodyText = "Hello from EDU BRIDGE Neon Object Storage (bucket=${s3Client.bucketName()}) · ${System.currentTimeMillis()}"
 
-        _s3Status.value = S3StorageStatus.Uploading("Testing PutObject & presigned URL...")
-        val result = s3Client.putObjectAndPresign(
+        _s3Status.value = S3StorageStatus.Uploading("Uploading, listing bucket, and reading back...")
+        val result = s3Client.verifyBucketRoundTrip(
             key = key,
-            bytes = body,
-            contentType = "text/plain; charset=utf-8",
-            presignExpiresSeconds = S3StorageClient.DEFAULT_PRESIGN_EXPIRES_SECONDS
+            content = bodyText
         )
-        result.onSuccess { uploaded ->
+        result.onSuccess { verified ->
             s3UploadedCounter++
             _s3Status.value = S3StorageStatus.Ready(
-                bucket = uploaded.bucket,
+                bucket = verified.bucket,
                 endpointHost = s3Client.endpointHost().orEmpty(),
                 uploadedCount = s3UploadedCounter,
-                lastObjectKey = uploaded.objectKey,
-                lastPresignedUrl = uploaded.presignedGetUrl,
+                lastObjectKey = verified.objectKey,
+                lastPresignedUrl = verified.presignedGetUrl,
+                listedObjectKeys = verified.listedKeys,
+                verifiedReadBackText = verified.readBackContent,
                 lastUpdatedAtMs = System.currentTimeMillis()
             )
         }.onFailure { err ->
-            _s3Status.value = S3StorageStatus.Error(err.message ?: "S3 upload test failed.")
+            _s3Status.value = S3StorageStatus.Error(err.message ?: "Bucket round-trip test failed.")
         }
         return result
     }

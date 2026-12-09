@@ -67,8 +67,10 @@ import com.example.data.model.CourseEntity
 import com.example.data.model.LeaveRequestWithNames
 import com.example.data.model.LeaveStatuses
 import com.example.data.model.NotificationEntity
+import com.example.data.model.ScholarshipUpdateEntity
 import com.example.data.model.SemesterMarkSheetEntity
 import com.example.data.model.StudentExtendedProfileEntity
+import com.example.data.model.StudentFeeItemEntity
 import com.example.data.model.StudentProfileCompletion
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.StudyMaterialCategories
@@ -84,8 +86,10 @@ import com.example.ui.components.AttendanceRing
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.CampusCard
 import com.example.ui.components.CollegeHeaderBanner
+import com.example.ui.components.DoodleModuleHeader
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FunctionBlockTile
+import com.example.ui.components.FunctionDoodle
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.LeaveStatusPipeline
 import com.example.ui.components.MetricTile
@@ -93,6 +97,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.formatTimestamp
 import com.example.ui.components.leaveStatusLabelAndTone
+import com.example.ui.fees.FeesSummaryBannerCard
 import com.example.ui.profile.DepartmentResourceLink
 import com.example.ui.profile.RoleBadgeSpec
 import com.example.ui.profile.UserProfileScreen
@@ -127,6 +132,8 @@ fun StudentDashboardScreen(
     assignments: List<AssignmentEntity>,
     submissions: List<AssignmentSubmissionEntity>,
     notifications: List<NotificationEntity>,
+    feeItems: List<StudentFeeItemEntity>,
+    scholarships: List<ScholarshipUpdateEntity>,
     onOpenAttendance: () -> Unit,
     onOpenAttendanceCalendar: () -> Unit,
     onOpenLeave: () -> Unit,
@@ -134,6 +141,7 @@ fun StudentDashboardScreen(
     onOpenStudyMaterial: () -> Unit,
     onOpenAssignments: () -> Unit,
     onOpenAcademics: () -> Unit,
+    onOpenFees: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
     if (student == null) {
@@ -289,21 +297,16 @@ fun StudentDashboardScreen(
             }
         }
 
-        // Student Function Blocks Grid (Clean, 1-tap access to every module)
+        // Student Services 4x2 SVG Doodle Grid
         item {
-            SectionHeader(
-                title = "Student Services",
-                subtitle = "Select a block to open its workspace"
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FunctionBlockTile(
                         title = "Attendance",
-                        subtitle = "Sessions & subject %",
-                        icon = Icons.Outlined.FactCheck,
+                        doodle = FunctionDoodle.CLASS_ATTENDANCE,
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
                         badgeLabel = if (activeSessions.isNotEmpty()) "OPEN" else "${overallAttendancePct.roundToInt()}%",
@@ -314,9 +317,8 @@ fun StudentDashboardScreen(
                             .testTag("student_block_attendance")
                     )
                     FunctionBlockTile(
-                        title = "Presenty Calendar",
-                        subtitle = "Green · Red · Grey daily",
-                        icon = Icons.Outlined.CalendarMonth,
+                        title = "Calendar",
+                        doodle = FunctionDoodle.PRESENTY_CALENDAR,
                         accent = VerifiedEmerald,
                         accentBg = VerifiedEmeraldBg,
                         onClick = onOpenAttendanceCalendar,
@@ -324,16 +326,12 @@ fun StudentDashboardScreen(
                             .weight(1f)
                             .testTag("student_quick_calendar_btn")
                     )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FunctionBlockTile(
-                        title = "Study Material",
-                        subtitle = "Faculty notes & updates",
-                        icon = Icons.Outlined.MenuBook,
+                        title = "Study Notes",
+                        doodle = FunctionDoodle.STUDY_MATERIAL,
                         accent = CobaltPrimary,
                         accentBg = CobaltContainer,
-                        badgeLabel = "${studyMaterials.size} Notes",
+                        badgeLabel = "${studyMaterials.size}",
                         badgeTone = BadgeTone.COBALT,
                         onClick = onOpenStudyMaterial,
                         modifier = Modifier
@@ -342,11 +340,10 @@ fun StudentDashboardScreen(
                     )
                     FunctionBlockTile(
                         title = "Assignments",
-                        subtitle = "Subject tasks & upload",
-                        icon = Icons.Outlined.Assignment,
+                        doodle = FunctionDoodle.CREATE_ASSIGNMENT,
                         accent = PendingAmber,
                         accentBg = PendingAmberBg,
-                        badgeLabel = if (pendingAssignmentsCount > 0) "$pendingAssignmentsCount Due" else "All Done",
+                        badgeLabel = if (pendingAssignmentsCount > 0) "$pendingAssignmentsCount Due" else "Done",
                         badgeTone = if (pendingAssignmentsCount > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
                         onClick = onOpenAssignments,
                         modifier = Modifier
@@ -355,14 +352,16 @@ fun StudentDashboardScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FunctionBlockTile(
-                        title = "Marks & Grades",
-                        subtitle = "Internal, external & GPA",
-                        icon = Icons.Outlined.School,
+                        title = "Marks",
+                        doodle = FunctionDoodle.MARKS_GRADES,
                         accent = InfoIndigo,
                         accentBg = InfoIndigoBg,
-                        badgeLabel = String.format(Locale.US, "%.2f", student.cgpa),
+                        badgeLabel = String.format(Locale.US, "%.1f", student.cgpa),
                         badgeTone = BadgeTone.NEUTRAL,
                         onClick = onOpenMarks,
                         modifier = Modifier
@@ -371,8 +370,7 @@ fun StudentDashboardScreen(
                     )
                     FunctionBlockTile(
                         title = "Certificates",
-                        subtitle = "Upload & official PDFs",
-                        icon = Icons.Outlined.Description,
+                        doodle = FunctionDoodle.CERTIFICATES,
                         accent = VerifiedEmerald,
                         accentBg = VerifiedEmeraldBg,
                         onClick = onOpenAcademics,
@@ -380,16 +378,12 @@ fun StudentDashboardScreen(
                             .weight(1f)
                             .testTag("student_quick_docs_btn")
                     )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FunctionBlockTile(
-                        title = "Leave Requests",
-                        subtitle = "Apply & track status",
-                        icon = Icons.Outlined.EventNote,
+                        title = "Leave",
+                        doodle = FunctionDoodle.LEAVE_APPROVAL,
                         accent = PendingAmber,
                         accentBg = PendingAmberBg,
-                        badgeLabel = if (activeLeaveCount > 0) "$activeLeaveCount Active" else null,
+                        badgeLabel = if (activeLeaveCount > 0) "$activeLeaveCount" else null,
                         badgeTone = BadgeTone.AMBER,
                         onClick = onOpenLeave,
                         modifier = Modifier
@@ -397,12 +391,11 @@ fun StudentDashboardScreen(
                             .testTag("student_quick_leave_btn")
                     )
                     FunctionBlockTile(
-                        title = "Profile & Alerts",
-                        subtitle = "Details & notifications",
-                        icon = Icons.Outlined.Person,
+                        title = "Profile",
+                        doodle = FunctionDoodle.PROFILE_ALERTS,
                         accent = if (unreadCount > 0) AlertCrimson else CobaltPrimary,
                         accentBg = if (unreadCount > 0) AlertCrimsonBg else CobaltContainer,
-                        badgeLabel = if (unreadCount > 0) "$unreadCount New" else null,
+                        badgeLabel = if (unreadCount > 0) "$unreadCount" else null,
                         badgeTone = BadgeTone.CRIMSON,
                         onClick = onOpenProfile,
                         modifier = Modifier
@@ -411,6 +404,17 @@ fun StudentDashboardScreen(
                     )
                 }
             }
+        }
+
+        // Fees & Scholarship Overview Banner (Student & Parent exclusive)
+        item {
+            FeesSummaryBannerCard(
+                feeItems = feeItems,
+                scholarships = scholarships,
+                isParentView = false,
+                onClick = onOpenFees,
+                modifier = Modifier.testTag("student_fees_banner_card")
+            )
         }
 
         // Latest Study Material / Update Highlight (single crisp card)
@@ -551,11 +555,16 @@ fun StudentAcademicsAndDocsScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Academics & Study Material",
-            style = MaterialTheme.typography.headlineMedium,
-            color = InkPrimary
+        Spacer(Modifier.height(14.dp))
+        val (acadTitle, acadDoodle) = when (selectedSegment) {
+            1 -> "Study Material" to FunctionDoodle.STUDY_MATERIAL
+            2 -> "Assignments" to FunctionDoodle.CREATE_ASSIGNMENT
+            3 -> "Certificates" to FunctionDoodle.CERTIFICATES
+            else -> "Marks & Grades" to FunctionDoodle.MARKS_GRADES
+        }
+        DoodleModuleHeader(
+            title = acadTitle,
+            doodle = acadDoodle
         )
         Spacer(Modifier.height(10.dp))
 
@@ -830,12 +839,12 @@ fun StudentLeaveScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(Modifier.height(16.dp))
-        Text("Leave Applications", style = MaterialTheme.typography.headlineMedium, color = InkPrimary)
-        Text(
-            text = "Two-stage approval: Mentor ($assignedMentorName) -> HOD Final Sign-Off",
-            style = MaterialTheme.typography.bodySmall,
-            color = InkMuted
+        Spacer(Modifier.height(14.dp))
+        DoodleModuleHeader(
+            title = "Leave Requests",
+            doodle = FunctionDoodle.LEAVE_APPROVAL,
+            badgeLabel = "${leaves.size} Total",
+            badgeTone = BadgeTone.AMBER
         )
         Spacer(Modifier.height(12.dp))
 
@@ -1035,6 +1044,7 @@ fun StudentProfileAndNotificationsScreen(
     onOpenMarks: () -> Unit,
     onOpenCertificates: () -> Unit,
     onOpenLeave: () -> Unit,
+    onOpenFees: () -> Unit,
     onSaveStudentDetails: (StudentDetailsDraft) -> Unit,
     onAddMarkSheet: (
         semesterNumber: Int,
@@ -1089,8 +1099,7 @@ fun StudentProfileAndNotificationsScreen(
                 DepartmentResourceLink(
                     id = "study_material",
                     title = "Study Material",
-                    subtitle = "Faculty notes & updates",
-                    icon = Icons.Outlined.MenuBook,
+                    doodle = FunctionDoodle.STUDY_MATERIAL,
                     accent = CobaltPrimary,
                     accentBg = CobaltContainer,
                     badgeLabel = "$studyMaterialsCount",
@@ -1101,8 +1110,7 @@ fun StudentProfileAndNotificationsScreen(
                 DepartmentResourceLink(
                     id = "assignments",
                     title = "Assignments",
-                    subtitle = "Subject tasks & status",
-                    icon = Icons.Outlined.Assignment,
+                    doodle = FunctionDoodle.CREATE_ASSIGNMENT,
                     accent = if (pendingAssignmentsCount > 0) PendingAmber else VerifiedEmerald,
                     accentBg = if (pendingAssignmentsCount > 0) PendingAmberBg else VerifiedEmeraldBg,
                     badgeLabel = if (pendingAssignmentsCount > 0) "$pendingAssignmentsCount Due" else "All Done",
@@ -1113,8 +1121,7 @@ fun StudentProfileAndNotificationsScreen(
                 DepartmentResourceLink(
                     id = "presenty_calendar",
                     title = "Presenty Calendar",
-                    subtitle = "Daily attendance log",
-                    icon = Icons.Outlined.CalendarMonth,
+                    doodle = FunctionDoodle.PRESENTY_CALENDAR,
                     accent = VerifiedEmerald,
                     accentBg = VerifiedEmeraldBg,
                     testTag = "profile_resource_calendar",
@@ -1123,8 +1130,7 @@ fun StudentProfileAndNotificationsScreen(
                 DepartmentResourceLink(
                     id = "marks_grades",
                     title = "Marks & Grades",
-                    subtitle = "Semester scorecard",
-                    icon = Icons.Outlined.School,
+                    doodle = FunctionDoodle.MARKS_GRADES,
                     accent = CobaltPrimary,
                     accentBg = CobaltContainer,
                     testTag = "profile_resource_marks",
@@ -1133,8 +1139,7 @@ fun StudentProfileAndNotificationsScreen(
                 DepartmentResourceLink(
                     id = "certificates",
                     title = "Certificates",
-                    subtitle = "Upload & verified docs",
-                    icon = Icons.Outlined.Description,
+                    doodle = FunctionDoodle.CERTIFICATES,
                     accent = VerifiedEmerald,
                     accentBg = VerifiedEmeraldBg,
                     testTag = "profile_resource_certificates",
@@ -1143,12 +1148,20 @@ fun StudentProfileAndNotificationsScreen(
                 DepartmentResourceLink(
                     id = "leave_portal",
                     title = "Leave Requests",
-                    subtitle = "Apply & approval flow",
-                    icon = Icons.Outlined.EventNote,
+                    doodle = FunctionDoodle.LEAVE_APPROVAL,
                     accent = PendingAmber,
                     accentBg = PendingAmberBg,
                     testTag = "profile_resource_leave",
                     onClick = onOpenLeave
+                ),
+                DepartmentResourceLink(
+                    id = "fees_scholarship",
+                    title = "Fees & Grants",
+                    doodle = FunctionDoodle.FEES_SCHOLARSHIP,
+                    accent = VerifiedEmerald,
+                    accentBg = VerifiedEmeraldBg,
+                    testTag = "profile_resource_fees",
+                    onClick = onOpenFees
                 )
             )
             UserProfileUiState.Student(

@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft amber backdrop -->
+    <path android:fillColor="#FEF3DC" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Assignment sheet -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M16,13 H39 A3.5,3.5 0 0,1 42.5,16.5 V48.5 A3.5,3.5 0 0,1 39,52 H16 A3.5,3.5 0 0,1 12.5,48.5 V16.5 A3.5,3.5 0 0,1 16,13 Z" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2.1" android:strokeLineCap="round" android:pathData="M18,22 H35" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2.1" android:strokeLineCap="round" android:pathData="M18,30 H34" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2.1" android:strokeLineCap="round" android:pathData="M18,38 H30" />
+    <!-- Diagonal pencil -->
+    <path
+        android:fillColor="#FDE68A"
+        android:strokeColor="#D97706"
+        android:strokeWidth="2.2"
+        android:strokeLineJoin="round"
+        android:pathData="M48,18 L54,24 L38,44 L31,46 L33,38 Z" />
+    <path android:fillColor="#D97706" android:pathData="M31,46 L33,38 L38,44 Z" />
+    <!-- Sparkle -->
+    <path android:fillColor="#D97706" android:pathData="M52,10 L53,12.5 L55.5,13.5 L53,14.5 L52,17 L51,14.5 L48.5,13.5 L51,12.5 Z" />
+</vector>

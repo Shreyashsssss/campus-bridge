@@ -91,6 +91,7 @@ import com.example.ui.components.CampusCard
 import com.example.ui.components.CollegeHeaderBanner
 import com.example.ui.components.CompactSummaryStrip
 import com.example.ui.components.FunctionBlockTile
+import com.example.ui.components.FunctionDoodle
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
@@ -126,8 +127,7 @@ data class RoleBadgeSpec(
 data class DepartmentResourceLink(
     val id: String,
     val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
+    val doodle: FunctionDoodle,
     val accent: Color = CobaltPrimary,
     val accentBg: Color = CobaltContainer,
     val badgeLabel: String? = null,
@@ -783,19 +783,18 @@ private fun DepartmentResourceDoodleHeader(departmentName: String) {
 @Composable
 private fun DepartmentResourcesGrid(resources: List<DepartmentResourceLink>) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.testTag("user_profile_dept_resources_grid")
     ) {
-        resources.chunked(2).forEach { pair ->
+        resources.chunked(4).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                pair.forEach { link ->
+                rowItems.forEach { link ->
                     FunctionBlockTile(
                         title = link.title,
-                        subtitle = link.subtitle,
-                        icon = link.icon,
+                        doodle = link.doodle,
                         onClick = link.onClick,
                         accent = link.accent,
                         accentBg = link.accentBg,
@@ -806,7 +805,7 @@ private fun DepartmentResourcesGrid(resources: List<DepartmentResourceLink>) {
                             .testTag(link.testTag)
                     )
                 }
-                if (pair.size == 1) {
+                repeat(4 - rowItems.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }

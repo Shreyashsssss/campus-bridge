@@ -37,6 +37,22 @@ android {
       "NEON_JWKS_URL",
       "\"https://ep-old-flower-aeousy6z.neonauth.c-2.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json\""
     )
+    // Public, non-secret Neon Object Storage endpoint, region, and bucket name
+    buildConfigField(
+      "String",
+      "AWS_ENDPOINT_URL_S3",
+      "\"https://br-lucky-sea-aew47n86.storage.c-2.us-east-2.aws.neon.tech\""
+    )
+    buildConfigField(
+      "String",
+      "AWS_REGION",
+      "\"us-east-2\""
+    )
+    buildConfigField(
+      "String",
+      "S3_BUCKET",
+      "\"uploads\""
+    )
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -115,6 +131,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)

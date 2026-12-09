@@ -57,6 +57,8 @@ import com.example.data.model.LeaveRequestWithNames
 import com.example.data.model.NotificationEntity
 import com.example.data.model.ParentProfileEntity
 import com.example.data.model.RemarkCategories
+import com.example.data.model.ScholarshipUpdateEntity
+import com.example.data.model.StudentFeeItemEntity
 import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.UserAccountEntity
@@ -69,10 +71,12 @@ import com.example.ui.components.CampusCard
 import com.example.ui.components.CollegeHeaderBanner
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FunctionBlockTile
+import com.example.ui.components.FunctionDoodle
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.formatTimestamp
+import com.example.ui.fees.FeesSummaryBannerCard
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.AlertCrimsonBg
 import com.example.ui.theme.CobaltContainer
@@ -101,7 +105,10 @@ fun ParentDashboardScreen(
     courses: List<CourseEntity>,
     remarks: List<StudentRemarkEntity>,
     notifications: List<NotificationEntity>,
+    feeItems: List<StudentFeeItemEntity>,
+    scholarships: List<ScholarshipUpdateEntity>,
     onOpenCalendar: () -> Unit,
+    onOpenFees: () -> Unit,
     onOpenRemarks: () -> Unit,
     onOpenAlerts: () -> Unit,
     onSignOut: () -> Unit
@@ -250,74 +257,72 @@ fun ParentDashboardScreen(
             }
         }
 
-        // Clean 2-Column Function Blocks
+        // Parent Services 4-Column SVG Doodle Row
         item {
-            SectionHeader(
-                title = "Parent Services",
-                subtitle = "Attendance calendar, remarks & absence alerts"
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FunctionBlockTile(
+                    title = "Calendar",
+                    doodle = FunctionDoodle.PRESENTY_CALENDAR,
+                    onClick = onOpenCalendar,
+                    accent = CobaltPrimary,
+                    accentBg = CobaltContainer,
+                    badgeLabel = "${presentDays}P",
+                    badgeTone = if (absentDays > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("parent_dash_open_calendar_btn")
+                )
+                FunctionBlockTile(
+                    title = "Remarks",
+                    doodle = FunctionDoodle.REMARKS_FEEDBACK,
+                    onClick = onOpenRemarks,
+                    accent = VerifiedEmerald,
+                    accentBg = VerifiedEmeraldBg,
+                    badgeLabel = "${remarks.size}",
+                    badgeTone = BadgeTone.EMERALD,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("parent_dash_open_remarks_btn")
+                )
+                FunctionBlockTile(
+                    title = "Alerts",
+                    doodle = FunctionDoodle.ABSENCE_ALERTS,
+                    onClick = onOpenAlerts,
+                    accent = if (unreadAbsenceAlerts.isNotEmpty()) AlertCrimson else PendingAmber,
+                    accentBg = if (unreadAbsenceAlerts.isNotEmpty()) AlertCrimsonBg else PendingAmberBg,
+                    badgeLabel = if (unreadAbsenceAlerts.isNotEmpty()) "${unreadAbsenceAlerts.size}" else "${absenceAlerts.size}",
+                    badgeTone = if (unreadAbsenceAlerts.isNotEmpty()) BadgeTone.CRIMSON else BadgeTone.NEUTRAL,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("parent_dash_open_alerts_btn")
+                )
+                FunctionBlockTile(
+                    title = "Record",
+                    doodle = FunctionDoodle.DAILY_RECORD,
+                    onClick = onOpenCalendar,
+                    accent = if (childAttendancePct >= 75.0) VerifiedEmerald else AlertCrimson,
+                    accentBg = if (childAttendancePct >= 75.0) VerifiedEmeraldBg else AlertCrimsonBg,
+                    badgeLabel = "${childAttendancePct.toInt()}%",
+                    badgeTone = if (childAttendancePct >= 75.0) BadgeTone.EMERALD else BadgeTone.CRIMSON,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("parent_dash_summary_block")
+                )
+            }
         }
 
+        // Child Fees & Scholarship Quick Banner (Parent & Student exclusive)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FunctionBlockTile(
-                        title = "Presenty Calendar",
-                        subtitle = "Green · Red · Grey daily",
-                        icon = Icons.Outlined.CalendarMonth,
-                        onClick = onOpenCalendar,
-                        accent = CobaltPrimary,
-                        accentBg = CobaltContainer,
-                        badgeLabel = "${presentDays}P · ${absentDays}A",
-                        badgeTone = if (absentDays > 0) BadgeTone.AMBER else BadgeTone.EMERALD,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parent_dash_open_calendar_btn")
-                    )
-                    FunctionBlockTile(
-                        title = "Kid's Remarks",
-                        subtitle = "Mentor & HOD feedback",
-                        icon = Icons.Outlined.Comment,
-                        onClick = onOpenRemarks,
-                        accent = VerifiedEmerald,
-                        accentBg = VerifiedEmeraldBg,
-                        badgeLabel = "${remarks.size}",
-                        badgeTone = BadgeTone.EMERALD,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parent_dash_open_remarks_btn")
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FunctionBlockTile(
-                        title = "Absence Alerts",
-                        subtitle = "Instant absent notices",
-                        icon = Icons.Outlined.NotificationsActive,
-                        onClick = onOpenAlerts,
-                        accent = if (unreadAbsenceAlerts.isNotEmpty()) AlertCrimson else PendingAmber,
-                        accentBg = if (unreadAbsenceAlerts.isNotEmpty()) AlertCrimsonBg else PendingAmberBg,
-                        badgeLabel = if (unreadAbsenceAlerts.isNotEmpty()) "${unreadAbsenceAlerts.size} New" else "${absenceAlerts.size}",
-                        badgeTone = if (unreadAbsenceAlerts.isNotEmpty()) BadgeTone.CRIMSON else BadgeTone.NEUTRAL,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parent_dash_open_alerts_btn")
-                    )
-                    FunctionBlockTile(
-                        title = "Daily Record",
-                        subtitle = "$presentDays present · $absentDays absent",
-                        icon = Icons.Outlined.CheckCircle,
-                        onClick = onOpenCalendar,
-                        accent = if (childAttendancePct >= 75.0) VerifiedEmerald else AlertCrimson,
-                        accentBg = if (childAttendancePct >= 75.0) VerifiedEmeraldBg else AlertCrimsonBg,
-                        badgeLabel = "${childAttendancePct.toInt()}%",
-                        badgeTone = if (childAttendancePct >= 75.0) BadgeTone.EMERALD else BadgeTone.CRIMSON,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parent_dash_summary_block")
-                    )
-                }
-            }
+            FeesSummaryBannerCard(
+                feeItems = feeItems,
+                scholarships = scholarships,
+                isParentView = true,
+                onClick = onOpenFees,
+                modifier = Modifier.testTag("parent_fees_banner_card")
+            )
         }
 
         // Latest Kid Remarks Preview

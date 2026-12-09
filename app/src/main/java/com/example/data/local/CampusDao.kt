@@ -22,8 +22,10 @@ import com.example.data.model.MentorProfileEntity
 import com.example.data.model.MentorSummary
 import com.example.data.model.NotificationEntity
 import com.example.data.model.ParentProfileEntity
+import com.example.data.model.ScholarshipUpdateEntity
 import com.example.data.model.SemesterMarkSheetEntity
 import com.example.data.model.StudentExtendedProfileEntity
+import com.example.data.model.StudentFeeItemEntity
 import com.example.data.model.StudentProfileEntity
 import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudentWithMentorDetails
@@ -780,6 +782,19 @@ interface CampusDao {
 
     @Query("SELECT * FROM student_remarks WHERE studentId = :studentId ORDER BY createdAt DESC")
     fun observeStudentRemarks(studentId: String): Flow<List<StudentRemarkEntity>>
+
+    // Student & Parent Fees & Scholarship
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStudentFeeItems(items: List<StudentFeeItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertScholarshipUpdates(updates: List<ScholarshipUpdateEntity>)
+
+    @Query("SELECT * FROM student_fee_items WHERE studentId = :studentId ORDER BY feeId ASC")
+    fun observeStudentFeeItems(studentId: String): Flow<List<StudentFeeItemEntity>>
+
+    @Query("SELECT * FROM scholarship_updates WHERE studentId = :studentId ORDER BY scholarshipId ASC")
+    fun observeStudentScholarshipUpdates(studentId: String): Flow<List<ScholarshipUpdateEntity>>
 
     @Query("SELECT studentId FROM attendance_records WHERE sessionId = :sessionId")
     suspend fun getSessionPresentStudentIds(sessionId: String): List<String>

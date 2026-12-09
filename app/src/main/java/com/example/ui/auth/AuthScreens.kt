@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +90,8 @@ import com.example.ui.theme.PureWhite
 fun UnifiedLoginScreen(
     allAccounts: List<UserAccountEntity>,
     errorMessage: String?,
+    isAuthenticating: Boolean = false,
+    onClearError: () -> Unit = {},
     onSubmitLogin: (identifier: String, password: String, requireOtp: Boolean) -> Unit
 ) {
     var identifier by remember { mutableStateOf("") }
@@ -159,14 +162,21 @@ fun UnifiedLoginScreen(
 
             // Unified Login Card
             CampusCard(contentPadding = 20.dp) {
-                Text(
-                    text = "Institutional Sign In",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = InkPrimary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Institutional Sign In",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = InkPrimary
+                    )
+                    StatusBadge(label = "ROLE ROUTING", tone = BadgeTone.EMERALD)
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Student, Parent, Mentor & HOD accounts auto-route to their respective portal",
+                    text = "Authenticates and redirects directly to Student, Mentor, HOD, or Parent dashboard based on your backend role.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkMuted
                 )
@@ -175,10 +185,14 @@ fun UnifiedLoginScreen(
 
                 OutlinedTextField(
                     value = identifier,
-                    onValueChange = { identifier = it },
+                    onValueChange = {
+                        identifier = it
+                        onClearError()
+                    },
                     label = { Text("Institutional ID or Email") },
                     placeholder = { Text("e.g. STU202601, PAR202601, MNT101, or HOD01") },
                     leadingIcon = { Icon(Icons.Outlined.Badge, contentDescription = null) },
+                    enabled = !isAuthenticating,
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -190,7 +204,10 @@ fun UnifiedLoginScreen(
 
                 OutlinedTextField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = {
+                        password = it
+                        onClearError()
+                    },
                     label = { Text("Password") },
                     placeholder = { Text("Enter password") },
                     leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
@@ -203,6 +220,7 @@ fun UnifiedLoginScreen(
                         }
                     },
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    enabled = !isAuthenticating,
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -256,15 +274,26 @@ fun UnifiedLoginScreen(
 
                 Button(
                     onClick = { onSubmitLogin(identifier, password, requireOtp) },
+                    enabled = !isAuthenticating,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                         .testTag("login_submit_button"),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sign In to Portal", style = MaterialTheme.typography.labelLarge)
+                    if (isAuthenticating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = PureWhite
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Authenticating…", style = MaterialTheme.typography.labelLarge)
+                    } else {
+                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign In to Dashboard", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
 
                 Spacer(Modifier.height(10.dp))

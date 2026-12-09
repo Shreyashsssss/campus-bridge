@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Soft cobalt backdrop -->
+    <path android:fillColor="#EBF1FF" android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Presentation board -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#1E293B"
+        android:strokeWidth="2.3"
+        android:strokeLineJoin="round"
+        android:pathData="M30,14 H52 A3,3 0 0,1 55,17 V35 A3,3 0 0,1 52,38 H30 A3,3 0 0,1 27,35 V17 A3,3 0 0,1 30,14 Z" />
+    <path android:strokeColor="#2563EB" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M33,22 H49" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="2" android:strokeLineCap="round" android:pathData="M33,30 H45" />
+    <!-- Mentor figure -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#1E293B" android:strokeWidth="2.3" android:pathData="M19,17 A7,7 0 1,0 19,31 A7,7 0 1,0 19,17 Z" />
+    <path android:fillColor="#DBEAFE" android:strokeColor="#1E293B" android:strokeWidth="2.3" android:strokeLineJoin="round" android:pathData="M9,50 Q19,33 30,50 Z" />
+    <!-- Pointer wand -->
+    <path android:strokeColor="#2563EB" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M25,38 L37,27" />
+</vector>
