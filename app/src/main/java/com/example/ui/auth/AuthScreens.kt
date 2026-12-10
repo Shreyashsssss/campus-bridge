@@ -152,7 +152,7 @@ fun UnifiedLoginScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Sign in with your Student, Parent, Mentor (Faculty), or HOD credentials to launch your role-scoped dashboard automatically.",
+                            text = "Sign in with your Student, Parent, Mentor, HOD, or Admin credentials to launch your role-scoped dashboard automatically.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = InkMuted
                         )
@@ -176,7 +176,7 @@ fun UnifiedLoginScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Authenticates and redirects directly to Student, Mentor, HOD, or Parent dashboard based on your backend role.",
+                    text = "Authenticates and redirects directly to Student, Parent, Mentor, HOD, or Admin dashboard based on your backend role.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkMuted
                 )
@@ -190,7 +190,7 @@ fun UnifiedLoginScreen(
                         onClearError()
                     },
                     label = { Text("Institutional ID or Email") },
-                    placeholder = { Text("e.g. STU202601, PAR202601, MNT101, or HOD01") },
+                    placeholder = { Text("e.g. STU202601, MNT101, HOD01, or ADMIN01") },
                     leadingIcon = { Icon(Icons.Outlined.Badge, contentDescription = null) },
                     enabled = !isAuthenticating,
                     singleLine = true,
@@ -321,7 +321,7 @@ fun UnifiedLoginScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Student: STU202601 / student123  ·  Parent: PAR202601 / parent123\nMentor: MNT101 / mentor123  ·  HOD: HOD01 / hod123",
+                    text = "Student: STU202601 / student123  ·  Parent: PAR202601 / parent123\nMentor: MNT101 / mentor123  ·  HOD: HOD01 / hod123\nAdmin: ADMIN01 / admin123",
                     style = MonoCodeStyle,
                     color = InkMuted
                 )
@@ -359,6 +359,7 @@ fun UnifiedLoginScreen(
                 ) {
                     items(allAccounts, key = { it.id }) { account ->
                         val roleTone = when (account.role) {
+                            UserRoles.ADMIN -> BadgeTone.CRIMSON
                             UserRoles.HOD -> BadgeTone.COBALT
                             UserRoles.MENTOR -> BadgeTone.EMERALD
                             UserRoles.PARENT -> BadgeTone.AMBER
@@ -538,6 +539,11 @@ fun RoleOnboardingScreen(
             Triple(Icons.Outlined.FactCheck, "Direct Class Roll Call", "Open a class session and mark student attendance in seconds with automatic parent absence alerts."),
             Triple(Icons.Outlined.Groups, "Assigned Mentee Roster", "Track your assigned students' attendance, marks, and performance notes."),
             Triple(Icons.Outlined.Security, "First-Stage Leave Review", "Approve or decline mentee leaves and escalate verified applications to the HOD.")
+        )
+        UserRoles.ADMIN -> listOf(
+            Triple(Icons.Outlined.Security, "System Health & Threat Audit", "Monitor live ERP health score, security posture, and failed-login anomaly alerts."),
+            Triple(Icons.Outlined.FactCheck, "Errors & Bug Diagnostics", "Filter, investigate, and resolve active runtime errors, UI bugs, and performance warnings."),
+            Triple(Icons.Outlined.School, "Statistical System Telemetry", "Analyze incident trends, module density charts, and live Grafana OTLP / Neon status.")
         )
         else -> listOf(
             Triple(Icons.Outlined.Groups, "Live Mentor Assignment", "Edit department student records and reassign mentors with instant cross-role propagation."),

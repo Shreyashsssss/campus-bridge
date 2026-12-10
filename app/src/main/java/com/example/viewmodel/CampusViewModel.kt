@@ -8,6 +8,8 @@ import com.example.data.local.CampusSeedData
 import com.example.data.local.SessionPreferences
 import com.example.data.model.AcademicMarkWithCourse
 import com.example.data.model.ActiveSessionWithCourse
+import com.example.data.model.AdminSystemEventEntity
+import com.example.data.model.AdminSystemTelemetrySnapshot
 import com.example.data.model.AssignmentEntity
 import com.example.data.model.AssignmentSubmissionEntity
 import com.example.data.model.AttendanceRecordWithCourse
@@ -28,12 +30,16 @@ import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.StudyMaterialEntity
 import com.example.data.model.SubjectAttendanceSummary
+import com.example.data.model.SystemEventCategories
+import com.example.data.model.SystemEventSeverities
+import com.example.data.model.SystemEventStatuses
 import com.example.data.model.UploadedCertificateEntity
 import com.example.data.model.UploadedCertificateWithStudent
 import com.example.data.model.UserAccountEntity
 import com.example.data.model.UserRoles
 import com.example.data.model.computeStudentProfileCompletion
 import com.example.data.remote.CloudInfrastructureCoordinator
+import com.example.data.remote.GrafanaTelemetryStatus
 import com.example.data.remote.NeonAuthApiStatus
 import com.example.data.remote.NeonSyncStatus
 import com.example.data.remote.S3StorageStatus
@@ -56,6 +62,7 @@ fun resolveRoleDashboardRoute(role: String): String = when (role.trim().uppercas
     UserRoles.MENTOR -> "(mentor)/dashboard"
     UserRoles.HOD -> "(hod)/dashboard"
     UserRoles.PARENT -> "(parent)/dashboard"
+    UserRoles.ADMIN -> "(admin)/dashboard"
     else -> "(student)/dashboard"
 }
 
@@ -85,6 +92,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     val neonSyncStatus: StateFlow<NeonSyncStatus> = cloudCoordinator.neonStatus
     val neonAuthStatus: StateFlow<NeonAuthApiStatus> = cloudCoordinator.neonAuthStatus
     val s3StorageStatus: StateFlow<S3StorageStatus> = cloudCoordinator.s3Status
+    val grafanaTelemetryStatus: StateFlow<GrafanaTelemetryStatus> = cloudCoordinator.grafanaStatus
 
     private val _authStep = MutableStateFlow<AuthStep>(AuthStep.Loading)
     val authStep: StateFlow<AuthStep> = _authStep.asStateFlow()
@@ -103,6 +111,16 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     // Directory of all seeded accounts (for unified login quick-reference drawer)
     val allAccounts: StateFlow<List<UserAccountEntity>> = repository.observeAllUsers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Admin System Diagnostics & Security Audit Flows
+    val adminSystemEvents: StateFlow<List<AdminSystemEventEntity>> = repository.observeAllAdminSystemEvents()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _adminTelemetrySnapshot = MutableStateFlow(AdminSystemTelemetrySnapshot())
+    val adminTelemetrySnapshot: StateFlow<AdminSystemTelemetrySnapshot> = _adminTelemetrySnapshot.asStateFlow()
+
+    private val _isRunningAdminAudit = MutableStateFlow(false)
+    val isRunningAdminAudit: StateFlow<Boolean> = _isRunningAdminAudit.asStateFlow()
 
     val currentUser: StateFlow<UserAccountEntity?> = _activeUserId
         .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeUserById(id) }
@@ -301,6 +319,7 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+            _adminTelemetrySnapshot.value = repository.computeAdminTelemetrySnapshot()
             if (cloudCoordinator.isNeonConfigured()) {
                 launch(Dispatchers.IO) {
                     cloudCoordinator.syncFullSnapshotToNeon()
@@ -309,6 +328,20 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
             if (cloudCoordinator.isNeonAuthDataApiConfigured()) {
                 launch(Dispatchers.IO) {
                     cloudCoordinator.verifyNeonAuthAndDataApi()
+                }
+            }
+            if (cloudCoordinator.isGrafanaOtlpConfigured()) {
+                val startNano = System.currentTimeMillis() * 1_000_000L
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.recordGrafanaTelemetryEvent(
+                        spanName = "erp.app.startup",
+                        metricName = "erp.app.launches",
+                        metricDescription = "Total Edu Bridge ERP app launches",
+                        metricValue = 1L,
+                        logMessage = "Edu Bridge ERP initialized and connected to Grafana OTLP gateway.",
+                        startTimeUnixNano = startNano,
+                        attributes = mapOf("app.module" to "campus_bridge_erp")
+                    )
                 }
             }
             sessionPrefs.sessionFlow.collect { session ->
@@ -402,15 +435,58 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             _isAuthenticating.value = true
+            val loginStartNano = System.currentTimeMillis() * 1_000_000L
             try {
                 val user = repository.authenticate(trimmedId, trimmedPass)
                 if (user == null) {
                     _authError.value = "Invalid credentials. Check ID/email or view Campus Accounts below."
+                    repository.logAdminSystemEvent(
+                        category = SystemEventCategories.SECURITY,
+                        severity = SystemEventSeverities.MEDIUM,
+                        module = "Auth & RBAC",
+                        title = "Failed authentication attempt",
+                        details = "Rejected invalid credentials for login identifier '$trimmedId'. Monitor for credential stuffing or account lockouts.",
+                        affectedComponent = "CampusViewModel.submitLogin"
+                    )
+                    if (cloudCoordinator.isGrafanaOtlpConfigured()) {
+                        launch(Dispatchers.IO) {
+                            cloudCoordinator.recordGrafanaTelemetryEvent(
+                                spanName = "erp.auth.login",
+                                metricName = "erp.auth.login_failures",
+                                metricDescription = "Failed ERP authentication attempts",
+                                metricValue = 1L,
+                                logMessage = "Login failed for identifier=$trimmedId",
+                                startTimeUnixNano = loginStartNano,
+                                attributes = mapOf("auth.outcome" to "invalid_credentials"),
+                                isError = true,
+                                statusMessage = "Invalid credentials"
+                            )
+                        }
+                    }
                     return@launch
                 }
                 if (cloudCoordinator.isNeonAuthDataApiConfigured()) {
                     launch(Dispatchers.IO) {
                         cloudCoordinator.signInNeonAuth(user.email, trimmedPass)
+                    }
+                }
+                if (cloudCoordinator.isGrafanaOtlpConfigured()) {
+                    val targetRoute = resolveRoleDashboardRoute(user.role)
+                    launch(Dispatchers.IO) {
+                        cloudCoordinator.recordGrafanaTelemetryEvent(
+                            spanName = "erp.auth.login",
+                            metricName = "erp.auth.logins",
+                            metricDescription = "Successful ERP portal logins by role",
+                            metricValue = 1L,
+                            logMessage = "Authenticated ${user.role} (${user.loginId}) -> $targetRoute",
+                            startTimeUnixNano = loginStartNano,
+                            attributes = mapOf(
+                                "auth.outcome" to "success",
+                                "user.role" to user.role,
+                                "dashboard.route" to targetRoute,
+                                "department" to user.department
+                            )
+                        )
                     }
                 }
                 if (requireOtp) {
@@ -587,10 +663,28 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     // Student Direct Attendance Check-In (No GPS or QR)
     fun checkInStudentToSession(sessionId: String) {
         val studentId = _activeUserId.value ?: return
+        val startNano = System.currentTimeMillis() * 1_000_000L
         viewModelScope.launch {
             when (val outcome = repository.recordDirectAttendance(sessionId = sessionId, studentId = studentId)) {
                 is AttendanceCheckInOutcome.Recorded -> {
                     scheduleNeonMirror()
+                    if (cloudCoordinator.isGrafanaOtlpConfigured()) {
+                        launch(Dispatchers.IO) {
+                            cloudCoordinator.recordGrafanaTelemetryEvent(
+                                spanName = "erp.attendance.checkin",
+                                metricName = "erp.attendance.checkins",
+                                metricDescription = "Student attendance check-ins recorded",
+                                metricValue = 1L,
+                                logMessage = "Student $studentId marked present for ${outcome.courseCode} (${outcome.classroom})",
+                                startTimeUnixNano = startNano,
+                                attributes = mapOf(
+                                    "course.code" to outcome.courseCode,
+                                    "classroom" to outcome.classroom,
+                                    "session.id" to outcome.sessionId
+                                )
+                            )
+                        }
+                    }
                     showBanner("Marked Present for ${outcome.courseCode} (${outcome.classroom}).")
                 }
                 is AttendanceCheckInOutcome.Rejected -> {
@@ -1036,6 +1130,135 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 showBanner("Sent \"$title\" to $count student(s).")
             } else {
                 showBanner("No matching students found for this audience.")
+            }
+        }
+    }
+
+    // =========================================================================
+    // ADMIN Portal: Live System Diagnostics, Statistical Audit & Incident Ops
+    // =========================================================================
+    fun refreshAdminTelemetrySnapshot() {
+        viewModelScope.launch {
+            _adminTelemetrySnapshot.value = repository.computeAdminTelemetrySnapshot()
+        }
+    }
+
+    fun updateAdminEventStatus(eventId: Long, newStatus: String) {
+        viewModelScope.launch {
+            repository.updateAdminSystemEventStatus(eventId, newStatus)
+            if (cloudCoordinator.isGrafanaOtlpConfigured()) {
+                launch(Dispatchers.IO) {
+                    cloudCoordinator.recordGrafanaTelemetryEvent(
+                        spanName = "erp.admin.incident_status_updated",
+                        metricName = "erp.admin.incident_updates",
+                        metricDescription = "Admin incident status transitions",
+                        metricValue = 1L,
+                        logMessage = "Admin updated incident #$eventId status -> $newStatus",
+                        attributes = mapOf(
+                            "incident.id" to eventId.toString(),
+                            "incident.status" to newStatus
+                        )
+                    )
+                }
+            }
+            val label = when (newStatus) {
+                SystemEventStatuses.RESOLVED -> "marked Resolved"
+                SystemEventStatuses.INVESTIGATING -> "moved to Investigating"
+                else -> "reopened"
+            }
+            showBanner("System incident #$eventId $label.")
+        }
+    }
+
+    fun runAdminSystemAudit() {
+        if (_isRunningAdminAudit.value) return
+        viewModelScope.launch {
+            _isRunningAdminAudit.value = true
+            val startNano = System.currentTimeMillis() * 1_000_000L
+            try {
+                val snapshot = repository.computeAdminTelemetrySnapshot()
+                _adminTelemetrySnapshot.value = snapshot
+
+                var findingsLogged = 0
+                if (snapshot.incompleteProfilesCount > 0) {
+                    repository.logAdminSystemEvent(
+                        category = SystemEventCategories.BUG,
+                        severity = SystemEventSeverities.LOW,
+                        module = "Student Directory",
+                        title = "Incomplete student profiles detected (${snapshot.incompleteProfilesCount})",
+                        details = "Live audit found ${snapshot.incompleteProfilesCount} of ${snapshot.studentCount} student profile(s) missing DOB, local address, or parent emergency phone.",
+                        affectedComponent = "StudentExtendedProfileEntity"
+                    )
+                    findingsLogged++
+                }
+                if (snapshot.pendingLeavesCount >= 2) {
+                    repository.logAdminSystemEvent(
+                        category = SystemEventCategories.PERFORMANCE,
+                        severity = SystemEventSeverities.MEDIUM,
+                        module = "Leave Workflow",
+                        title = "Pending leave approval queue (${snapshot.pendingLeavesCount} open)",
+                        details = "Detected ${snapshot.pendingLeavesCount} unactioned leave request(s) awaiting Mentor/HOD sign-off.",
+                        affectedComponent = "LeaveRequestEntity"
+                    )
+                    findingsLogged++
+                }
+                if (!cloudCoordinator.isGrafanaOtlpConfigured()) {
+                    repository.logAdminSystemEvent(
+                        category = SystemEventCategories.INTEGRATION,
+                        severity = SystemEventSeverities.MEDIUM,
+                        module = "Grafana OTLP",
+                        title = "Grafana OTLP credential missing in Secrets",
+                        details = "Set GRAFANA_OTLP_AUTH_HEADER in AI Studio Secrets to enable live streaming to Grafana Cloud (service 'erp tgpcet').",
+                        affectedComponent = "GrafanaOtlpTelemetryClient"
+                    )
+                    findingsLogged++
+                } else {
+                    launch(Dispatchers.IO) {
+                        cloudCoordinator.recordGrafanaTelemetryEvent(
+                            spanName = "erp.admin.system_audit",
+                            metricName = "erp.admin.audits_run",
+                            metricDescription = "Full system diagnostic audits executed by Admin",
+                            metricValue = 1L,
+                            logMessage = "Admin audit completed: ${snapshot.totalUsers} users, ${snapshot.totalAttendanceRecords} attendance records, $findingsLogged finding(s).",
+                            startTimeUnixNano = startNano,
+                            attributes = mapOf(
+                                "audit.users" to snapshot.totalUsers.toString(),
+                                "audit.findings" to findingsLogged.toString()
+                            )
+                        )
+                    }
+                }
+                showBanner(
+                    if (findingsLogged > 0) {
+                        "System audit complete: $findingsLogged diagnostic finding(s) logged."
+                    } else {
+                        "System audit complete: all core subsystems healthy."
+                    }
+                )
+            } finally {
+                _isRunningAdminAudit.value = false
+            }
+        }
+    }
+
+    fun sendGrafanaTestTelemetry() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val startNano = System.currentTimeMillis() * 1_000_000L
+            cloudCoordinator.recordGrafanaTelemetryEvent(
+                spanName = "erp.admin.grafana_healthcheck",
+                metricName = "erp.admin.healthchecks",
+                metricDescription = "Admin manual Grafana OTLP connectivity checks",
+                metricValue = 1L,
+                logMessage = "Manual Grafana OTLP healthcheck sent from Admin Portal (service: erp tgpcet).",
+                startTimeUnixNano = startNano,
+                attributes = mapOf(
+                    "check.source" to "admin_portal",
+                    "check.type" to "manual_otlp_ping"
+                )
+            ).onSuccess {
+                showBanner("Grafana OTLP trace, metric & log exported to 'erp tgpcet'.")
+            }.onFailure { err ->
+                showBanner(err.message ?: "Configure GRAFANA_OTLP_AUTH_HEADER in AI Studio Secrets.")
             }
         }
     }

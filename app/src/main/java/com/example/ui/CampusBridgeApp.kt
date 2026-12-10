@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -10,57 +11,32 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Comment
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.EventNote
-import androidx.compose.material.icons.filled.FactCheck
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.SupervisorAccount
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Comment
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.EventNote
-import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.SupervisorAccount
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,8 +48,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -81,6 +57,10 @@ import com.example.data.model.CertificateVerificationStatuses
 import com.example.data.model.LeaveStatuses
 import com.example.data.model.UserAccountEntity
 import com.example.data.model.UserRoles
+import com.example.ui.admin.AdminDashboardScreen
+import com.example.ui.admin.AdminErrorsAndBugsScreen
+import com.example.ui.admin.AdminSecurityAuditScreen
+import com.example.ui.admin.AdminSystemAnalyticsScreen
 import com.example.ui.attendance.StudentAttendanceScreen
 import com.example.ui.auth.OtpVerificationScreen
 import com.example.ui.auth.RoleOnboardingScreen
@@ -114,7 +94,8 @@ import com.example.ui.student.StudentProfileAndNotificationsScreen
 import com.example.ui.theme.CobaltContainer
 import com.example.ui.theme.CobaltPrimary
 import com.example.ui.theme.CoolAlabaster
-import com.example.ui.theme.InkMuted
+import com.example.ui.theme.HairlineOutline
+import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.PendingAmber
 import com.example.ui.theme.PendingAmberBg
 import com.example.ui.theme.PureWhite
@@ -123,11 +104,9 @@ import com.example.ui.theme.VerifiedEmeraldBg
 import com.example.viewmodel.AuthStep
 import com.example.viewmodel.CampusViewModel
 
-private data class NavTab(
+private data class PortalSection(
     val routeId: String,
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
+    val label: String
 )
 
 @Composable
@@ -231,35 +210,41 @@ private fun RoleScopedPortalScaffold(
     viewModel: CampusViewModel,
     snackbarHostState: SnackbarHostState
 ) {
-    val tabs = remember(user.role) {
+    val sections = remember(user.role) {
         when (user.role) {
             UserRoles.STUDENT -> listOf(
-                NavTab("student_dashboard", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-                NavTab("student_attendance", "Attendance", Icons.Filled.FactCheck, Icons.Outlined.FactCheck),
-                NavTab("student_academics", "Academics", Icons.Filled.School, Icons.Outlined.School),
-                NavTab("student_leave", "Leave", Icons.Filled.EventNote, Icons.Outlined.EventNote),
-                NavTab("student_profile", "Profile", Icons.Filled.Person, Icons.Outlined.Person)
+                PortalSection("student_dashboard", "Home"),
+                PortalSection("student_attendance", "Attendance"),
+                PortalSection("student_academics", "Academics"),
+                PortalSection("student_leave", "Leave"),
+                PortalSection("student_profile", "Profile")
             )
             UserRoles.PARENT -> listOf(
-                NavTab("parent_dashboard", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-                NavTab("parent_calendar", "Presenty", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-                NavTab("parent_fees", "Fees", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-                NavTab("parent_remarks", "Remarks", Icons.Filled.Comment, Icons.Outlined.Comment),
-                NavTab("parent_alerts", "Alerts", Icons.Filled.Notifications, Icons.Outlined.Notifications)
+                PortalSection("parent_dashboard", "Home"),
+                PortalSection("parent_calendar", "Presenty"),
+                PortalSection("parent_fees", "Fees & Scholarship"),
+                PortalSection("parent_remarks", "Remarks"),
+                PortalSection("parent_alerts", "Alerts")
             )
             UserRoles.MENTOR -> listOf(
-                NavTab("mentor_dashboard", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-                NavTab("mentor_students", "Mentees", Icons.Filled.Groups, Icons.Outlined.Groups),
-                NavTab("mentor_attendance", "Attendance", Icons.Filled.FactCheck, Icons.Outlined.FactCheck),
-                NavTab("mentor_academics", "Academics", Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
-                NavTab("mentor_leaves", "Approvals", Icons.Filled.EventNote, Icons.Outlined.EventNote)
+                PortalSection("mentor_dashboard", "Home"),
+                PortalSection("mentor_students", "Mentees"),
+                PortalSection("mentor_attendance", "Attendance"),
+                PortalSection("mentor_academics", "Academics"),
+                PortalSection("mentor_leaves", "Approvals")
+            )
+            UserRoles.ADMIN -> listOf(
+                PortalSection("admin_dashboard", "System Overview"),
+                PortalSection("admin_issues", "Errors & Bug Tracker"),
+                PortalSection("admin_security", "Security Audit"),
+                PortalSection("admin_analytics", "System Statistics")
             )
             else -> listOf(
-                NavTab("hod_dashboard", "Home", Icons.Filled.Dashboard, Icons.Outlined.Dashboard),
-                NavTab("hod_students", "Students", Icons.Filled.Groups, Icons.Outlined.Groups),
-                NavTab("hod_mentors", "Mentors", Icons.Filled.SupervisorAccount, Icons.Outlined.SupervisorAccount),
-                NavTab("hod_analytics", "Analytics", Icons.Filled.Analytics, Icons.Outlined.Analytics),
-                NavTab("hod_leaves", "Approvals", Icons.Filled.EventNote, Icons.Outlined.EventNote)
+                PortalSection("hod_dashboard", "Home"),
+                PortalSection("hod_students", "Students"),
+                PortalSection("hod_mentors", "Mentors"),
+                PortalSection("hod_analytics", "Analytics"),
+                PortalSection("hod_leaves", "Approvals")
             )
         }
     }
@@ -271,7 +256,7 @@ private fun RoleScopedPortalScaffold(
     var mentorAcademicsSubTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
     var mentorApprovalsSubTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
     var showMentorProfile by rememberSaveable(user.id) { mutableStateOf(false) }
-    val safeTab = selectedTab.coerceIn(0, tabs.lastIndex)
+    val safeTab = selectedTab.coerceIn(0, sections.lastIndex)
 
     // Collect shared & role flows
     val parentProfile by viewModel.parentProfile.collectAsStateWithLifecycle()
@@ -310,81 +295,68 @@ private fun RoleScopedPortalScaffold(
     val allAttendanceRecords by viewModel.allAttendanceRecords.collectAsStateWithLifecycle()
     val attendanceByStudent by viewModel.attendancePercentByStudent.collectAsStateWithLifecycle()
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
+    // Admin System Diagnostics & Cloud Telemetry flows
+    val adminSystemEvents by viewModel.adminSystemEvents.collectAsStateWithLifecycle()
+    val adminTelemetrySnapshot by viewModel.adminTelemetrySnapshot.collectAsStateWithLifecycle()
+    val isRunningAdminAudit by viewModel.isRunningAdminAudit.collectAsStateWithLifecycle()
+    val neonSyncStatus by viewModel.neonSyncStatus.collectAsStateWithLifecycle()
+    val neonAuthStatus by viewModel.neonAuthStatus.collectAsStateWithLifecycle()
+    val s3StorageStatus by viewModel.s3StorageStatus.collectAsStateWithLifecycle()
+    val grafanaTelemetryStatus by viewModel.grafanaTelemetryStatus.collectAsStateWithLifecycle()
 
-        Scaffold(
-            containerColor = CoolAlabaster,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar(
-                        containerColor = PureWhite,
-                        tonalElevation = 0.dp
-                    ) {
-                        tabs.forEachIndexed { idx, tab ->
-                            val selected = safeTab == idx
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    showMentorProfile = false
-                                    showStudentFees = false
-                                    selectedTab = idx
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = CobaltPrimary,
-                                    selectedTextColor = CobaltPrimary,
-                                    indicatorColor = CobaltContainer,
-                                    unselectedIconColor = InkMuted,
-                                    unselectedTextColor = InkMuted
-                                ),
-                                modifier = Modifier.testTag("nav_${tab.routeId}")
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Row(
+    val showSubscreenBackBar = safeTab != 0 && !showStudentFees && !showMentorProfile
+
+    if (showSubscreenBackBar) {
+        BackHandler { selectedTab = 0 }
+    }
+
+    Scaffold(
+        containerColor = CoolAlabaster,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
                 modifier = Modifier
+                    .widthIn(max = 840.dp)
                     .fillMaxSize()
-                    .padding(innerPadding)
             ) {
-                if (useNavRail) {
-                    NavigationRail(containerColor = PureWhite) {
-                        tabs.forEachIndexed { idx, tab ->
-                            val selected = safeTab == idx
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = {
-                                    showMentorProfile = false
-                                    showStudentFees = false
-                                    selectedTab = idx
-                                },
-                                icon = {
+                if (showSubscreenBackBar) {
+                    Surface(
+                        color = PureWhite,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { selectedTab = 0 },
+                                    modifier = Modifier.testTag("subscreen_back_to_home")
+                                ) {
                                     Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back to Home",
+                                        tint = InkPrimary
                                     )
-                                },
-                                label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = CobaltPrimary,
-                                    selectedTextColor = CobaltPrimary,
-                                    indicatorColor = CobaltContainer,
-                                    unselectedIconColor = InkMuted,
-                                    unselectedTextColor = InkMuted
-                                ),
-                                modifier = Modifier.testTag("rail_${tab.routeId}")
-                            )
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = sections[safeTab].label,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = InkPrimary
+                                )
+                            }
+                            HorizontalDivider(color = HairlineOutline)
                         }
                     }
                 }
@@ -392,26 +364,21 @@ private fun RoleScopedPortalScaffold(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter
+                        .fillMaxWidth()
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .widthIn(max = 840.dp)
-                            .fillMaxSize()
-                    ) {
-                        when (user.role) {
-                            UserRoles.STUDENT -> {
-                                val stuAttendancePct = attendanceByStudent[user.id] ?: 0.0
-                                if (showStudentFees) {
-                                    FeesAndScholarshipScreen(
-                                        student = studentDetails,
-                                        feeItems = studentFeeItems,
-                                        scholarships = studentScholarshipUpdates,
-                                        isParentView = false,
-                                        onBack = { showStudentFees = false }
-                                    )
-                                } else {
+                    when (user.role) {
+                        UserRoles.STUDENT -> {
+                            val stuAttendancePct = attendanceByStudent[user.id] ?: 0.0
+                            if (showStudentFees) {
+                                BackHandler { showStudentFees = false }
+                                FeesAndScholarshipScreen(
+                                    student = studentDetails,
+                                    feeItems = studentFeeItems,
+                                    scholarships = studentScholarshipUpdates,
+                                    isParentView = false,
+                                    onBack = { showStudentFees = false }
+                                )
+                            } else {
                                     when (safeTab) {
                                         0 -> StudentDashboardScreen(
                                             student = studentDetails,
@@ -619,6 +586,7 @@ private fun RoleScopedPortalScaffold(
                                     label = "mentor_profile_zoom_fade"
                                 ) { viewingProfile ->
                                     if (viewingProfile) {
+                                        BackHandler { showMentorProfile = false }
                                         val mentorSummary = departmentMentors.firstOrNull { it.mentorId == user.id }
                                         val avgMenteeAtt = if (mentorStudents.isEmpty()) 0.0 else {
                                             mentorStudents.map { attendanceByStudent[it.studentId] ?: 0.0 }.average()
@@ -829,6 +797,45 @@ private fun RoleScopedPortalScaffold(
                                     }
                                 }
                             }
+                            UserRoles.ADMIN -> {
+                                when (safeTab) {
+                                    0 -> AdminDashboardScreen(
+                                        adminUser = user,
+                                        events = adminSystemEvents,
+                                        telemetry = adminTelemetrySnapshot,
+                                        neonStatus = neonSyncStatus,
+                                        neonAuthStatus = neonAuthStatus,
+                                        s3Status = s3StorageStatus,
+                                        grafanaStatus = grafanaTelemetryStatus,
+                                        isRunningAudit = isRunningAdminAudit,
+                                        onRunSystemAudit = viewModel::runAdminSystemAudit,
+                                        onSyncNeonNow = viewModel::syncWithNeonNow,
+                                        onVerifyNeonAuth = viewModel::verifyNeonAuthAndDataApi,
+                                        onTestS3Bucket = viewModel::testS3StorageUpload,
+                                        onSendGrafanaPing = viewModel::sendGrafanaTestTelemetry,
+                                        onOpenErrorsTab = { selectedTab = 1 },
+                                        onOpenSecurityTab = { selectedTab = 2 },
+                                        onOpenAnalyticsTab = { selectedTab = 3 },
+                                        onSignOut = viewModel::signOut
+                                    )
+                                    1 -> AdminErrorsAndBugsScreen(
+                                        events = adminSystemEvents,
+                                        onUpdateStatus = viewModel::updateAdminEventStatus
+                                    )
+                                    2 -> AdminSecurityAuditScreen(
+                                        events = adminSystemEvents,
+                                        neonStatus = neonSyncStatus,
+                                        s3Status = s3StorageStatus,
+                                        grafanaStatus = grafanaTelemetryStatus,
+                                        onUpdateStatus = viewModel::updateAdminEventStatus
+                                    )
+                                    3 -> AdminSystemAnalyticsScreen(
+                                        events = adminSystemEvents,
+                                        telemetry = adminTelemetrySnapshot,
+                                        onRefreshSnapshot = viewModel::refreshAdminTelemetrySnapshot
+                                    )
+                                }
+                            }
                             else -> {
                                 when (safeTab) {
                                     0 -> HodDashboardScreen(
@@ -881,4 +888,3 @@ private fun RoleScopedPortalScaffold(
             }
         }
     }
-}

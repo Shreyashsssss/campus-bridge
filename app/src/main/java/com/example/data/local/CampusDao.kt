@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import com.example.data.model.AcademicMarkEntity
 import com.example.data.model.AcademicMarkWithCourse
 import com.example.data.model.ActiveSessionWithCourse
+import com.example.data.model.AdminSystemEventEntity
 import com.example.data.model.AssignmentEntity
 import com.example.data.model.AssignmentSubmissionEntity
 import com.example.data.model.AttendanceRecordEntity
@@ -884,4 +885,23 @@ interface CampusDao {
 
     @Query("SELECT * FROM uploaded_certificates")
     suspend fun getAllUploadedCertificatesSnapshot(): List<UploadedCertificateEntity>
+
+    // Admin System Diagnostics, Error/Bug Tracker & Security Audit
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAdminSystemEvents(events: List<AdminSystemEventEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAdminSystemEvent(event: AdminSystemEventEntity): Long
+
+    @Query("SELECT * FROM admin_system_events ORDER BY createdAt DESC")
+    fun observeAllAdminSystemEvents(): Flow<List<AdminSystemEventEntity>>
+
+    @Query("UPDATE admin_system_events SET status = :status, resolvedAt = :resolvedAt WHERE eventId = :eventId")
+    suspend fun updateAdminSystemEventStatus(eventId: Long, status: String, resolvedAt: Long?)
+
+    @Query("SELECT * FROM student_fee_items")
+    suspend fun getAllFeeItemsSnapshot(): List<StudentFeeItemEntity>
+
+    @Query("SELECT * FROM student_extended_profiles")
+    suspend fun getAllExtendedProfilesSnapshot(): List<StudentExtendedProfileEntity>
 }

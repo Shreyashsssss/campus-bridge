@@ -53,6 +53,17 @@ android {
       "S3_BUCKET",
       "\"uploads\""
     )
+    // Public, non-secret Grafana Cloud OpenTelemetry (OTLP) service identity and gateway URL
+    buildConfigField(
+      "String",
+      "OTEL_SERVICE_NAME",
+      "\"erp tgpcet\""
+    )
+    buildConfigField(
+      "String",
+      "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "\"https://otlp-gateway-prod-ap-south-1.grafana.net/otlp\""
+    )
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

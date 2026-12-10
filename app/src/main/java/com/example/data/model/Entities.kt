@@ -9,6 +9,7 @@ object UserRoles {
     const val PARENT = "PARENT"
     const val MENTOR = "MENTOR"
     const val HOD = "HOD"
+    const val ADMIN = "ADMIN"
 }
 
 object LeaveStatuses {
@@ -558,4 +559,63 @@ data class ScholarshipUpdateEntity(
     val updatedDate: String,
     val remark: String
 )
+
+object SystemEventCategories {
+    const val ERROR = "ERROR"
+    const val BUG = "BUG"
+    const val SECURITY = "SECURITY"
+    const val PERFORMANCE = "PERFORMANCE"
+    const val INTEGRATION = "INTEGRATION"
+}
+
+object SystemEventSeverities {
+    const val CRITICAL = "CRITICAL"
+    const val HIGH = "HIGH"
+    const val MEDIUM = "MEDIUM"
+    const val LOW = "LOW"
+}
+
+object SystemEventStatuses {
+    const val OPEN = "OPEN"
+    const val INVESTIGATING = "INVESTIGATING"
+    const val RESOLVED = "RESOLVED"
+}
+
+@Entity(tableName = "admin_system_events")
+data class AdminSystemEventEntity(
+    @PrimaryKey(autoGenerate = true) val eventId: Long = 0,
+    val category: String,
+    val severity: String,
+    val module: String,
+    val title: String,
+    val details: String,
+    val affectedComponent: String,
+    val status: String = SystemEventStatuses.OPEN,
+    val occurrenceCount: Int = 1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val resolvedAt: Long? = null
+)
+
+data class AdminSystemTelemetrySnapshot(
+    val totalUsers: Int = 0,
+    val studentCount: Int = 0,
+    val parentCount: Int = 0,
+    val mentorCount: Int = 0,
+    val hodCount: Int = 0,
+    val adminCount: Int = 0,
+    val totalAttendanceSessions: Int = 0,
+    val activeAttendanceSessions: Int = 0,
+    val totalAttendanceRecords: Int = 0,
+    val pendingLeavesCount: Int = 0,
+    val totalLeavesCount: Int = 0,
+    val pendingCertificatesCount: Int = 0,
+    val totalCertificatesCount: Int = 0,
+    val studyMaterialsCount: Int = 0,
+    val assignmentsCount: Int = 0,
+    val feeLedgersWithDueCount: Int = 0,
+    val totalFeeDueInr: Int = 0,
+    val incompleteProfilesCount: Int = 0,
+    val lastAuditTimestampMs: Long? = null
+)
+
 

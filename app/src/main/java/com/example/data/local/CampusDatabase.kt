@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.example.data.model.AcademicMarkEntity
+import com.example.data.model.AdminSystemEventEntity
 import com.example.data.model.AssignmentEntity
 import com.example.data.model.AssignmentSubmissionEntity
 import com.example.data.model.AttendanceMethods
@@ -30,6 +31,9 @@ import com.example.data.model.StudentProfileEntity
 import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudyMaterialCategories
 import com.example.data.model.StudyMaterialEntity
+import com.example.data.model.SystemEventCategories
+import com.example.data.model.SystemEventSeverities
+import com.example.data.model.SystemEventStatuses
 import com.example.data.model.UploadedCertificateEntity
 import com.example.data.model.UserAccountEntity
 import com.example.data.model.UserRoles
@@ -56,9 +60,10 @@ import com.example.data.model.UserRoles
         ParentProfileEntity::class,
         StudentRemarkEntity::class,
         StudentFeeItemEntity::class,
-        ScholarshipUpdateEntity::class
+        ScholarshipUpdateEntity::class,
+        AdminSystemEventEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class CampusDatabase : RoomDatabase() {
@@ -92,6 +97,17 @@ object CampusSeedData {
         val dayMs = 86_400_000L
 
         val users = listOf(
+            // System Admin
+            UserAccountEntity(
+                id = "adm_01",
+                loginId = "ADMIN01",
+                email = "admin@edubridge.edu",
+                password = "admin123",
+                fullName = "Er. Vikramaditya Kulkarni",
+                role = UserRoles.ADMIN,
+                department = "System Administration & IT Security",
+                phone = "+91 98201 00001"
+            ),
             // HOD
             UserAccountEntity(
                 id = "hod_01",
@@ -1230,5 +1246,112 @@ object CampusSeedData {
             )
         )
         dao.insertScholarshipUpdates(scholarshipUpdates)
+
+        // Seed System Diagnostics, Error/Bug Tracker, and Security Audit entries for Admin Portal
+        val adminEvents = listOf(
+            AdminSystemEventEntity(
+                category = SystemEventCategories.SECURITY,
+                severity = SystemEventSeverities.HIGH,
+                module = "Auth & RBAC",
+                title = "Repeated failed login attempts detected",
+                details = "4 consecutive invalid password attempts against account STU202603 within 90 seconds. Rate-limit guard and OTP enforcement recommended.",
+                affectedComponent = "CampusViewModel.submitLogin",
+                status = SystemEventStatuses.OPEN,
+                occurrenceCount = 4,
+                createdAt = now - 35 * 60_000L
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.ERROR,
+                severity = SystemEventSeverities.CRITICAL,
+                module = "Neon PostgreSQL",
+                title = "Transient TLS timeout during snapshot upsert",
+                details = "Cold-start Neon serverless compute paused connection for 4.2s while mirroring attendance_records. Automatic retry succeeded on attempt #2.",
+                affectedComponent = "NeonDatabaseClient.upsertAttendanceRecords",
+                status = SystemEventStatuses.INVESTIGATING,
+                occurrenceCount = 2,
+                createdAt = now - 3 * 3_600_000L
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.BUG,
+                severity = SystemEventSeverities.MEDIUM,
+                module = "Leave Workflow",
+                title = "Unreviewed mentor leave queue backlog",
+                details = "2 leave requests remained in PENDING_MENTOR state longer than 24h without automated escalation reminder to HOD.",
+                affectedComponent = "CampusRepository.submitLeaveRequest",
+                status = SystemEventStatuses.OPEN,
+                occurrenceCount = 2,
+                createdAt = now - 9 * 3_600_000L
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.SECURITY,
+                severity = SystemEventSeverities.MEDIUM,
+                module = "Secrets & Credentials",
+                title = "Default demo passwords active on seeded accounts",
+                details = "Seeded institutional accounts use standard prototype credentials. Enforce hashed password rotation before production rollout.",
+                affectedComponent = "CampusSeedData.seedIfEmpty",
+                status = SystemEventStatuses.OPEN,
+                occurrenceCount = 1,
+                createdAt = now - 18 * 3_600_000L
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.PERFORMANCE,
+                severity = SystemEventSeverities.LOW,
+                module = "Analytics Engine",
+                title = "Attendance percentage aggregation spike",
+                details = "Full-department attendance join recomputed 6 student summaries in 48ms on session close; consider indexed query caching at >500 students.",
+                affectedComponent = "CampusViewModel.attendancePercentByStudent",
+                status = SystemEventStatuses.OPEN,
+                occurrenceCount = 5,
+                createdAt = now - 1 * dayMs
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.INTEGRATION,
+                severity = SystemEventSeverities.MEDIUM,
+                module = "Grafana OTLP",
+                title = "OTLP telemetry export awaiting secret header",
+                details = "Grafana Cloud gateway endpoint (ap-south-1) is configured for service 'erp tgpcet'. Configure GRAFANA_OTLP_AUTH_HEADER in AI Studio Secrets to activate streaming.",
+                affectedComponent = "GrafanaOtlpTelemetryClient.postOtlpJson",
+                status = SystemEventStatuses.INVESTIGATING,
+                occurrenceCount = 1,
+                createdAt = now - 2 * dayMs
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.BUG,
+                severity = SystemEventSeverities.HIGH,
+                module = "Document Storage",
+                title = "Certificate file extension mismatch handled",
+                details = "Uploaded PDF missing explicit MIME subtype fell back to application/octet-stream; fixed with explicit ContentResolver fallback.",
+                affectedComponent = "CertificateFileStorage.openStoredFile",
+                status = SystemEventStatuses.RESOLVED,
+                occurrenceCount = 3,
+                createdAt = now - 3 * dayMs,
+                resolvedAt = now - 2 * dayMs
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.ERROR,
+                severity = SystemEventSeverities.HIGH,
+                module = "S3 Object Storage",
+                title = "SigV4 clock-skew signature check passed",
+                details = "Verified path-style signing against bucket 'uploads' on us-east-2 with zero signature mismatches.",
+                affectedComponent = "S3StorageClient.verifyBucketRoundTrip",
+                status = SystemEventStatuses.RESOLVED,
+                occurrenceCount = 1,
+                createdAt = now - 4 * dayMs,
+                resolvedAt = now - 3 * dayMs
+            ),
+            AdminSystemEventEntity(
+                category = SystemEventCategories.SECURITY,
+                severity = SystemEventSeverities.CRITICAL,
+                module = "Role Access Control",
+                title = "Cross-role Fee Ledger visibility boundary verified",
+                details = "Confirmed Fee & Scholarship queries are strictly scoped to STUDENT and PARENT via effectiveStudentId; MENTOR and HOD receive empty flows.",
+                affectedComponent = "CampusViewModel.effectiveStudentId",
+                status = SystemEventStatuses.RESOLVED,
+                occurrenceCount = 1,
+                createdAt = now - 5 * dayMs,
+                resolvedAt = now - 4 * dayMs
+            )
+        )
+        dao.insertAdminSystemEvents(adminEvents)
     }
 }

@@ -4,6 +4,8 @@ import com.example.data.local.CampusDao
 import com.example.data.local.CampusSeedData
 import com.example.data.model.AcademicMarkWithCourse
 import com.example.data.model.ActiveSessionWithCourse
+import com.example.data.model.AdminSystemEventEntity
+import com.example.data.model.AdminSystemTelemetrySnapshot
 import com.example.data.model.AssignmentEntity
 import com.example.data.model.AssignmentSubmissionEntity
 import com.example.data.model.AttendanceMethods
@@ -29,6 +31,7 @@ import com.example.data.model.StudentRemarkEntity
 import com.example.data.model.StudentWithMentorDetails
 import com.example.data.model.StudyMaterialCategories
 import com.example.data.model.StudyMaterialEntity
+import com.example.data.model.SystemEventStatuses
 import com.example.data.model.UploadedCertificateEntity
 import com.example.data.model.UploadedCertificateWithStudent
 import com.example.data.model.UserAccountEntity
@@ -1011,5 +1014,85 @@ class CampusRepository(private val dao: CampusDao) {
             )
         )
         return uniqueRecipients.size
+    }
+
+    // Admin System Diagnostics, Error/Bug Tracker & Security Audit
+    fun observeAllAdminSystemEvents(): Flow<List<AdminSystemEventEntity>> =
+        dao.observeAllAdminSystemEvents()
+
+    suspend fun logAdminSystemEvent(
+        category: String,
+        severity: String,
+        module: String,
+        title: String,
+        details: String,
+        affectedComponent: String,
+        status: String = SystemEventStatuses.OPEN
+    ): Long = dao.insertAdminSystemEvent(
+        AdminSystemEventEntity(
+            category = category,
+            severity = severity,
+            module = module,
+            title = title,
+            details = details,
+            affectedComponent = affectedComponent,
+            status = status,
+            occurrenceCount = 1,
+            createdAt = System.currentTimeMillis(),
+            resolvedAt = if (status == SystemEventStatuses.RESOLVED) System.currentTimeMillis() else null
+        )
+    )
+
+    suspend fun updateAdminSystemEventStatus(eventId: Long, status: String) {
+        val resolvedAt = if (status == SystemEventStatuses.RESOLVED) System.currentTimeMillis() else null
+        dao.updateAdminSystemEventStatus(eventId, status, resolvedAt)
+    }
+
+    suspend fun computeAdminTelemetrySnapshot(): AdminSystemTelemetrySnapshot {
+        val users = dao.getAllUsersSnapshot()
+        val sessions = dao.getAllSessionsSnapshot()
+        val records = dao.getAllAttendanceRecordsSnapshot()
+        val leaves = dao.getAllLeaveRequestsSnapshot()
+        val certs = dao.getAllUploadedCertificatesSnapshot()
+        val materials = dao.getAllStudyMaterialsSnapshot()
+        val assignments = dao.getAllAssignmentsSnapshot()
+        val fees = dao.getAllFeeItemsSnapshot()
+        val extendedProfiles = dao.getAllExtendedProfilesSnapshot()
+
+        val studentUsers = users.filter { it.role == UserRoles.STUDENT }
+        val extendedById = extendedProfiles.associateBy { it.studentId }
+        val incompleteProfiles = studentUsers.count { u ->
+            val ext = extendedById[u.id]
+            ext == null || ext.dateOfBirth.isBlank() || ext.fatherPhone.isBlank() || ext.localAddress.isBlank()
+        }
+
+        val pendingLeaves = leaves.count {
+            it.status == LeaveStatuses.PENDING_MENTOR || it.status == LeaveStatuses.PENDING_HOD
+        }
+        val pendingCerts = certs.count { it.status == CertificateVerificationStatuses.PENDING_VERIFICATION }
+        val feeLedgersWithDue = fees.groupBy { it.studentId }.count { (_, list) -> list.sumOf { it.pendingAmount } > 0 }
+        val totalFeeDueInr = fees.sumOf { it.pendingAmount }
+
+        return AdminSystemTelemetrySnapshot(
+            totalUsers = users.size,
+            studentCount = studentUsers.size,
+            parentCount = users.count { it.role == UserRoles.PARENT },
+            mentorCount = users.count { it.role == UserRoles.MENTOR },
+            hodCount = users.count { it.role == UserRoles.HOD },
+            adminCount = users.count { it.role == UserRoles.ADMIN },
+            totalAttendanceSessions = sessions.size,
+            activeAttendanceSessions = sessions.count { it.isActive },
+            totalAttendanceRecords = records.size,
+            pendingLeavesCount = pendingLeaves,
+            totalLeavesCount = leaves.size,
+            pendingCertificatesCount = pendingCerts,
+            totalCertificatesCount = certs.size,
+            studyMaterialsCount = materials.size,
+            assignmentsCount = assignments.size,
+            feeLedgersWithDueCount = feeLedgersWithDue,
+            totalFeeDueInr = totalFeeDueInr,
+            incompleteProfilesCount = incompleteProfiles,
+            lastAuditTimestampMs = System.currentTimeMillis()
+        )
     }
 }

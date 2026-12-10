@@ -13,7 +13,8 @@ class CloudInfrastructureCoordinator(
     private val dao: CampusDao,
     private val neonClient: NeonDatabaseClient = NeonDatabaseClient(),
     private val neonAuthDataApiClient: NeonAuthDataApiClient = NeonAuthDataApiClient(),
-    private val s3Client: S3StorageClient = S3StorageClient()
+    private val s3Client: S3StorageClient = S3StorageClient(),
+    private val grafanaOtlpClient: GrafanaOtlpTelemetryClient = GrafanaOtlpTelemetryClient()
 ) {
     private val _neonStatus = MutableStateFlow<NeonSyncStatus>(
         if (neonClient.isConfigured()) {
@@ -49,13 +50,92 @@ class CloudInfrastructureCoordinator(
     )
     val s3Status: StateFlow<S3StorageStatus> = _s3Status.asStateFlow()
 
+    private val _grafanaStatus = MutableStateFlow<GrafanaTelemetryStatus>(
+        if (grafanaOtlpClient.isConfigured()) {
+            GrafanaTelemetryStatus.Ready(
+                serviceName = grafanaOtlpClient.serviceName(),
+                endpointHost = grafanaOtlpClient.endpointHost()
+            )
+        } else {
+            GrafanaTelemetryStatus.NotConfigured
+        }
+    )
+    val grafanaStatus: StateFlow<GrafanaTelemetryStatus> = _grafanaStatus.asStateFlow()
+
     private var s3UploadedCounter = 0
+    private var grafanaSpanCounter = 0
+    private var grafanaMetricCounter = 0
 
     fun isNeonConfigured(): Boolean = neonClient.isConfigured()
 
     fun isNeonAuthDataApiConfigured(): Boolean = neonAuthDataApiClient.isConfigured()
 
     fun isS3Configured(): Boolean = s3Client.isConfigured()
+
+    fun isGrafanaOtlpConfigured(): Boolean = grafanaOtlpClient.isConfigured()
+
+    suspend fun recordGrafanaTelemetryEvent(
+        spanName: String,
+        metricName: String? = null,
+        metricDescription: String = "",
+        metricValue: Long = 1L,
+        logMessage: String? = null,
+        startTimeUnixNano: Long = System.currentTimeMillis() * 1_000_000L,
+        attributes: Map<String, String> = emptyMap(),
+        isError: Boolean = false,
+        statusMessage: String = ""
+    ): Result<Unit> {
+        if (!grafanaOtlpClient.isConfigured()) {
+            _grafanaStatus.value = GrafanaTelemetryStatus.NotConfigured
+            return Result.failure(
+                IllegalStateException("Set GRAFANA_OTLP_AUTH_HEADER in AI Studio Secrets.")
+            )
+        }
+        val spanRes = grafanaOtlpClient.exportSpan(
+            spanName = spanName,
+            startTimeUnixNano = startTimeUnixNano,
+            attributes = attributes,
+            isError = isError,
+            statusMessage = statusMessage
+        )
+        if (spanRes.isSuccess) {
+            grafanaSpanCounter++
+        }
+        if (!metricName.isNullOrBlank()) {
+            val metricRes = grafanaOtlpClient.exportMetricSum(
+                metricName = metricName,
+                description = metricDescription.ifBlank { spanName },
+                value = metricValue,
+                attributes = attributes
+            )
+            if (metricRes.isSuccess) {
+                grafanaMetricCounter++
+            }
+        }
+        if (!logMessage.isNullOrBlank()) {
+            grafanaOtlpClient.exportLog(
+                body = logMessage,
+                severityText = if (isError) "ERROR" else "INFO",
+                severityNumber = if (isError) 17 else 9,
+                attributes = attributes
+            )
+        }
+        spanRes.onSuccess {
+            _grafanaStatus.value = GrafanaTelemetryStatus.Ready(
+                serviceName = grafanaOtlpClient.serviceName(),
+                endpointHost = grafanaOtlpClient.endpointHost(),
+                exportedSpans = grafanaSpanCounter,
+                exportedMetrics = grafanaMetricCounter,
+                lastExportedAtMs = System.currentTimeMillis()
+            )
+        }.onFailure { err ->
+            _grafanaStatus.value = GrafanaTelemetryStatus.Error(
+                message = err.message ?: "Grafana OTLP export failed.",
+                endpointHost = grafanaOtlpClient.endpointHost()
+            )
+        }
+        return spanRes
+    }
 
     suspend fun verifyNeonAuthAndDataApi(): Result<Pair<String, String>> {
         if (!neonAuthDataApiClient.isConfigured()) {
@@ -175,6 +255,20 @@ class CloudInfrastructureCoordinator(
             syncedRecordCount = totalSynced,
             lastSyncedAtMs = System.currentTimeMillis()
         )
+        if (grafanaOtlpClient.isConfigured()) {
+            recordGrafanaTelemetryEvent(
+                spanName = "cloud.neon.sync_snapshot",
+                metricName = "erp.neon.synced_records",
+                metricDescription = "Total ERP records synchronized to Neon PostgreSQL",
+                metricValue = totalSynced.toLong(),
+                logMessage = "Synced $totalSynced ERP records to Neon DB ${connectionInfo.first}",
+                attributes = mapOf(
+                    "db.system" to "postgresql",
+                    "db.name" to connectionInfo.first,
+                    "erp.records.count" to totalSynced.toString()
+                )
+            )
+        }
         return Result.success(totalSynced)
     }
 
